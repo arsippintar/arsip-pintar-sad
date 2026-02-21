@@ -1,9 +1,7 @@
-```markdown
 # 📂 Sistem Klasifikasi & Pengarsipan Dokumen Digital (SAD22)
 
 Proyek Sistem Analisis dan Desain (SAD) untuk otomatisasi pengarsipan dokumen digital menggunakan Machine Learning (SVM) dan penyimpanan berbasis S3.
 
----
 
 ## 🛠 Tech Stack
 
@@ -20,7 +18,6 @@ Proyek Sistem Analisis dan Desain (SAD) untuk otomatisasi pengarsipan dokumen di
 * **Object Storage:** MinIO via NFS Mount (`/mnt/staging_sad22`)
 * **ML Model:** Scikit-Learn (SVM / Naive Bayes)
 
----
 
 ## 📁 Struktur Proyek
 
@@ -44,8 +41,6 @@ arsip-sad-app/
 └── README.md               # Dokumentasi Proyek
 
 ```
-
----
 
 ## 🚀 Panduan Pengembangan
 
@@ -71,7 +66,6 @@ python main.py
 
 ```
 
----
 
 ## 🌐 Koneksi Staging (Server Ubuntu via Tailscale)
 
@@ -82,7 +76,6 @@ Layanan yang berjalan di server staging:
 * **MinIO Console:** `http://10.0.2.129:2001`
 * **NFS Mount Path:** `/mnt/staging_sad22` (Dataset fisik)
 
----
 
 ## 🌿 Aturan Branching & Kolaborasi
 
@@ -104,7 +97,6 @@ Kita menggunakan sistem *Developer Branching*. Hindari melakukan `push` langsung
 
 **Catatan:** Jangan langsung *push* ke `main`. Lakukan Pull Request (PR) dan pastikan Linter (ESLint) tidak ada error sebelum merge.
 
----
 
 ## 👥 Tim Pengembang
 
@@ -112,16 +104,9 @@ Kita menggunakan sistem *Developer Branching*. Hindari melakukan `push` langsung
 * **Aulia Fatiha Sari**
 * **Ismi Laura**
 
-``
-
----
 
 ### Perubahan Utama:
 1.  **Detail Frontend:** Saya menambahkan informasi **TypeScript, Pinia, dan Vue Router** di bagian Tech Stack.
 2.  **Struktur Folder:** Folder `src/` di frontend dan `app/` di backend telah disesuaikan dengan skema Anda.
 3.  **Deployment Ready:** Menambahkan informasi `docker-compose.yml` sebagai pusat konfigurasi di server Ubuntu.
 4.  **NFS Context:** Menambahkan path `/mnt/staging_sad22` di bagian koneksi server agar tim tahu di mana file fisik disimpan.
-
-Apakah Anda ingin saya bantu membuat isi file `.gitignore` agar file model yang besar atau folder `node_modules` tidak mengotori repository Git Anda?
-
-```
