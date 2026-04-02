@@ -71,9 +71,9 @@ python main.py
 
 Layanan yang berjalan di server staging:
 
-* **API Staging:** `http://10.0.2.129:2000`
-* **PostgreSQL:** `10.0.2.129:2432`
-* **MinIO Console:** `http://10.0.2.129:2001`
+* **API Staging:** `http://100.100.20.51:2000`
+* **PostgreSQL:** `100.100.20.51:2432`
+* **MinIO Console:** `http://100.100.20.51:2001`
 * **NFS Mount Path:** `/mnt/staging_sad22` (Dataset fisik)
 
 

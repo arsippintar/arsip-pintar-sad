@@ -14,44 +14,44 @@ const router = createRouter({
     {
       path: '/login',
       name: 'login',
-      component: LoginView
+      component: LoginView,
     },
     {
       path: '/register',
       name: 'register',
-      component: RegisterView
+      component: RegisterView,
     },
     {
       path: '/forgot-password',
       name: 'forgot-password',
-      component: ForgotPasswordView
+      component: ForgotPasswordView,
     },
     {
       path: '/reset-password',
       name: 'reset-password',
-      component: ResetPasswordView
+      component: ResetPasswordView,
     },
     {
       path: '/',
       name: 'dashboard',
-      component: DashboardView
+      component: DashboardView,
     },
     {
       path: '/users',
       name: 'user-management',
-      component: UserManagementView
+      component: UserManagementView,
     },
-        {
+    {
       path: '/classify',
       name: 'classify',
-      component: ClassifyView
+      component: ClassifyView,
     },
-        {
+    {
       path: '/repository',
       name: 'document-repository',
-      component: DocumentRepositoryView
-    }
-  ]
+      component: DocumentRepositoryView,
+    },
+  ],
 })
 
 export default router

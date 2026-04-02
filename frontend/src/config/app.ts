@@ -1,8 +1,9 @@
+// src/config/app.ts
 export const APP_CONFIG = {
-  name: 'Aziziii Archive',
-  symbol:'folder_managed',
-  motto:'Enterprise Archive Motto',
+  name: import.meta.env.VITE_APP_NAME || 'Default Archive',
+  symbol: 'folder_managed',
+  motto: import.meta.env.VITE_APP_MOTTO || 'Smart Archiving System',
   shortName: 'AP',
-  description: 'AI-driven document classification and archival',
+  description: import.meta.env.VITE_APP_DESCRIPTION || 'Document Classification System',
   version: '1.0.0',
 }

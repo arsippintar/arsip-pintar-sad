@@ -34,23 +34,23 @@
     width: 6px;
     height: 6px;
   }
-  
+
   .custom-scrollbar::-webkit-scrollbar-track,
   ::-webkit-scrollbar-track {
     background: transparent;
   }
-  
+
   .custom-scrollbar::-webkit-scrollbar-thumb,
   ::-webkit-scrollbar-thumb {
     @apply bg-slate-300 rounded-full transition-colors;
   }
-  
+
   /* Scrollbar Dark Mode */
   .dark .custom-scrollbar::-webkit-scrollbar-thumb,
   .dark ::-webkit-scrollbar-thumb {
     @apply bg-slate-700;
   }
-  
+
   /* Scrollbar Hover State */
   .custom-scrollbar::-webkit-scrollbar-thumb:hover,
   ::-webkit-scrollbar-thumb:hover {

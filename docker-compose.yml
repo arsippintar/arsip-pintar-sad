@@ -1,0 +1,52 @@
+version: '3.8'
+
+services:
+  # 1. Database Metadata
+  postgres_db:
+    image: postgres:15
+    container_name: sad_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: admin_sad
+      POSTGRES_PASSWORD: password_db
+      POSTGRES_DB: arsip_db
+    ports:
+      - "2432:5432"
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+
+  # 2. Storage File Fisik (S3 Compatible via NFS)
+  minio_storage:
+    image: minio/minio
+    container_name: sad-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: admin_minio
+      MINIO_ROOT_PASSWORD: password_minio
+    ports:
+      - "2000:9000"   # Port API
+      - "2001:9001"   # Port Web Console
+    volumes:
+      # Arahkan langsung ke mount TrueNAS Anda
+#      - /mnt/staging_sad22:/data
+      - "/mnt/d/SMT 6/SAD/staging22/data:/data"
+  # 3. Environment Machine Learning & EDA
+  jupyter_lab:
+    image: jupyter/scipy-notebook:latest
+    container_name: sad_jupyter
+    restart: unless-stopped
+    environment:
+      JUPYTER_ENABLE_LAB: "yes"
+    ports:
+      - "2888:8888"
+    volumes:
+      - ./notebooks:/home/jovyan/work
+      - ./ml_model:/home/jovyan/ml_model
+    command: start-notebook.sh --NotebookApp.token='' # Akses tanpa password
+
+
+networks:
+  default:
+    external: true
+    name: sad_net

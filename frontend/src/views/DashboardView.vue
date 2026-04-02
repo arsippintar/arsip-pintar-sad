@@ -17,7 +17,7 @@ interface UserProfile {
 const currentUser = ref<UserProfile>({
   full_name: localStorage.getItem('user_name') || 'Admin User',
   email: localStorage.getItem('user_email') || 'Loading...',
-  role: 'user'
+  role: 'user',
 })
 
 const fetchUserProfile = async () => {
@@ -26,7 +26,7 @@ const fetchUserProfile = async () => {
     currentUser.value = response.data
     localStorage.setItem('user_name', response.data.full_name)
   } catch (error) {
-    console.error("Gagal mengambil data profil:", error)
+    console.error('Gagal mengambil data profil:', error)
   }
 }
 
@@ -37,11 +37,11 @@ const stats = ref({
   total_documents: 0,
   pending_classification: 0,
   storage_used_bytes: 0,
-  storage_used_formatted: "0 MB"
+  storage_used_formatted: '0 MB',
 })
 
 // Asumsi batas maksimal storage adalah 5 GB
-const MAX_STORAGE_BYTES = 5368709120 
+const MAX_STORAGE_BYTES = 5368709120
 
 const storagePercentage = computed(() => {
   if (stats.value.storage_used_bytes === 0) return 0
@@ -54,7 +54,7 @@ const fetchDashboardStats = async () => {
     const response = await api.get('/dashboard/stats')
     stats.value = response.data
   } catch (error) {
-    console.error("Gagal mengambil statistik:", error)
+    console.error('Gagal mengambil statistik:', error)
   }
 }
 
@@ -78,21 +78,23 @@ const fetchDocuments = async () => {
       params: {
         skip: skip,
         limit: itemsPerPage.value,
-        query: searchQuery.value || undefined
-      }
+        query: searchQuery.value || undefined,
+      },
     })
-    
+
     totalDocumentsData.value = response.data.total_data
     recentFiles.value = response.data.data.map((doc: any) => {
       const fileName = doc.nama_file_asli || ''
       const ext = fileName.split('.').pop()?.toLowerCase() || ''
-      
+
       let iconName = 'description'
       let iconColor = 'bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400'
-      if (ext === 'pdf') { 
-        iconName = 'picture_as_pdf'; iconColor = 'bg-red-50 text-red-600' 
-      } else if (['png', 'jpg', 'jpeg'].includes(ext)) { 
-        iconName = 'image'; iconColor = 'bg-purple-50 text-purple-600' 
+      if (ext === 'pdf') {
+        iconName = 'picture_as_pdf'
+        iconColor = 'bg-red-50 text-red-600'
+      } else if (['png', 'jpg', 'jpeg'].includes(ext)) {
+        iconName = 'image'
+        iconColor = 'bg-purple-50 text-purple-600'
       }
 
       return {
@@ -106,11 +108,11 @@ const fetchDocuments = async () => {
         date: new Date(doc.waktu_upload).toLocaleDateString('en-GB'),
         status: doc.status_klasifikasi === 'sukses' ? 'Verified' : 'Pending Review',
         icon: iconName,
-        iconColorClass: iconColor
+        iconColorClass: iconColor,
       }
     })
   } catch (error) {
-    console.error("Gagal mengambil data dokumen:", error)
+    console.error('Gagal mengambil data dokumen:', error)
   }
 }
 
@@ -146,7 +148,7 @@ const handleFileUpload = async (event: Event) => {
   if (!target.files?.length) return
 
   const formData = new FormData()
-  Array.from(target.files).forEach(file => {
+  Array.from(target.files).forEach((file) => {
     formData.append('files', file)
   })
 
@@ -154,26 +156,27 @@ const handleFileUpload = async (event: Event) => {
   try {
     const response = await api.post('/upload/', formData, {
       // Trik ini wajib ada agar upload file fisik tidak menyebabkan Error 422
-      transformRequest: [(data, headers) => {
-        if (headers && headers['Content-Type']) {
-          delete headers['Content-Type']
-        }
-        return data
-      }]
+      transformRequest: [
+        (data, headers) => {
+          if (headers && headers['Content-Type']) {
+            delete headers['Content-Type']
+          }
+          return data
+        },
+      ],
     })
-    
+
     if (response.data?.total_gagal > 0) {
-       console.warn("File Gagal:", response.data.gagal)
-       alert(`Gagal mengunggah ${response.data.total_gagal} file. Cek console untuk detail.`)
+      console.warn('File Gagal:', response.data.gagal)
+      alert(`Gagal mengunggah ${response.data.total_gagal} file. Cek console untuk detail.`)
     }
 
-    searchQuery.value = '' 
+    searchQuery.value = ''
     currentPage.value = 1
     await Promise.all([fetchDocuments(), fetchDashboardStats()])
-    
   } catch (error: any) {
-    console.error("API Error:", error.response?.data || error)
-    alert("Terjadi kesalahan sistem saat menghubungi server.")
+    console.error('API Error:', error.response?.data || error)
+    alert('Terjadi kesalahan sistem saat menghubungi server.')
   } finally {
     isUploading.value = false
     if (fileInputRef.value) fileInputRef.value.value = ''
@@ -196,23 +199,22 @@ const toggleDropdown = (id: string | number) => {
 const downloadDocument = async (id: string | number, filename: string) => {
   try {
     const response = await api.get(`/download/${id}`, {
-      responseType: 'blob'
+      responseType: 'blob',
     })
-    
+
     const url = window.URL.createObjectURL(new Blob([response.data]))
     const link = document.createElement('a')
     link.href = url
-    link.setAttribute('download', filename) 
+    link.setAttribute('download', filename)
     document.body.appendChild(link)
     link.click()
-    
+
     link.parentNode?.removeChild(link)
     window.URL.revokeObjectURL(url)
-    activeDropdown.value = null 
-    
+    activeDropdown.value = null
   } catch (error) {
-    console.error("Gagal mendownload dokumen:", error)
-    alert("Terjadi kesalahan saat mengunduh dokumen. File mungkin tidak ditemukan di server.")
+    console.error('Gagal mendownload dokumen:', error)
+    alert('Terjadi kesalahan saat mengunduh dokumen. File mungkin tidak ditemukan di server.')
   }
 }
 
@@ -224,21 +226,19 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="bg-background-light dark:bg-background-dark font-display text-slate-900 dark:text-slate-100 min-h-screen flex overflow-hidden">
-
-    <Sidebar /> 
+  <div
+    class="bg-background-light dark:bg-background-dark font-display text-slate-900 dark:text-slate-100 min-h-screen flex overflow-hidden"
+  >
+    <Sidebar />
 
     <main class="flex-1 flex flex-col h-screen overflow-y-auto custom-scrollbar">
-      
-      <Header 
-        :full-name="currentUser.full_name"
-        v-model="searchQuery"
-      />
+      <Header :full-name="currentUser.full_name" v-model="searchQuery" />
 
       <div class="p-8 space-y-8 max-w-[1600px] mx-auto w-full">
-        
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          <div class="bg-white dark:bg-slate-900 rounded-xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between h-40 group hover:border-primary/50 transition-colors">
+          <div
+            class="bg-white dark:bg-slate-900 rounded-xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between h-40 group hover:border-primary/50 transition-colors"
+          >
             <div class="flex justify-between items-start">
               <div class="p-2 bg-blue-50 dark:bg-blue-900/20 rounded-lg text-primary">
                 <span class="material-symbols-outlined">description</span>
@@ -246,26 +246,37 @@ onMounted(() => {
             </div>
             <div>
               <p class="text-slate-500 dark:text-slate-400 text-sm font-medium">Total Documents</p>
-              <h3 class="text-3xl font-bold text-slate-900 dark:text-white mt-1">{{ stats.total_documents }}</h3>
+              <h3 class="text-3xl font-bold text-slate-900 dark:text-white mt-1">
+                {{ stats.total_documents }}
+              </h3>
             </div>
           </div>
-          
-          <div class="bg-white dark:bg-slate-900 rounded-xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between h-40 group hover:border-yellow-500/50 transition-colors">
+
+          <div
+            class="bg-white dark:bg-slate-900 rounded-xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between h-40 group hover:border-yellow-500/50 transition-colors"
+          >
             <div class="flex justify-between items-start">
               <div class="p-2 bg-yellow-50 dark:bg-yellow-900/20 rounded-lg text-yellow-600">
                 <span class="material-symbols-outlined">pending_actions</span>
               </div>
-              <span class="text-xs font-medium text-yellow-600 bg-yellow-50 dark:bg-yellow-900/20 px-2 py-1 rounded-full">Action Required</span>
+              <span
+                class="text-xs font-medium text-yellow-600 bg-yellow-50 dark:bg-yellow-900/20 px-2 py-1 rounded-full"
+                >Action Required</span
+              >
             </div>
             <div>
-              <p class="text-slate-500 dark:text-slate-400 text-sm font-medium">Pending Classification</p>
+              <p class="text-slate-500 dark:text-slate-400 text-sm font-medium">
+                Pending Classification
+              </p>
               <h3 class="text-3xl font-bold text-slate-900 dark:text-white mt-1">
                 {{ stats.pending_classification }}
               </h3>
             </div>
           </div>
-          
-          <div class="bg-white dark:bg-slate-900 rounded-xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between h-40">
+
+          <div
+            class="bg-white dark:bg-slate-900 rounded-xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between h-40"
+          >
             <div class="flex justify-between items-start mb-2">
               <div class="p-2 bg-purple-50 dark:bg-purple-900/20 rounded-lg text-purple-600">
                 <span class="material-symbols-outlined">database</span>
@@ -275,29 +286,45 @@ onMounted(() => {
               <div class="flex justify-between items-end">
                 <div>
                   <p class="text-slate-500 dark:text-slate-400 text-sm font-medium">Storage Used</p>
-                  <h3 class="text-2xl font-bold text-slate-900 dark:text-white mt-1">{{ stats.storage_used_formatted }} <span class="text-sm font-normal text-slate-400">/ 5 GB</span></h3>
+                  <h3 class="text-2xl font-bold text-slate-900 dark:text-white mt-1">
+                    {{ stats.storage_used_formatted }}
+                    <span class="text-sm font-normal text-slate-400">/ 5 GB</span>
+                  </h3>
                 </div>
-                <span class="text-sm font-medium text-slate-600 dark:text-slate-400">{{ storagePercentage }}%</span>
+                <span class="text-sm font-medium text-slate-600 dark:text-slate-400"
+                  >{{ storagePercentage }}%</span
+                >
               </div>
               <div class="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-2 overflow-hidden">
-                <div class="bg-primary h-2 rounded-full transition-all duration-1000" :style="{ width: `${storagePercentage}%` }"></div>
+                <div
+                  class="bg-primary h-2 rounded-full transition-all duration-1000"
+                  :style="{ width: `${storagePercentage}%` }"
+                ></div>
               </div>
             </div>
           </div>
-          
-          <div class="bg-white dark:bg-slate-900 rounded-xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col h-40">
+
+          <div
+            class="bg-white dark:bg-slate-900 rounded-xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col h-40"
+          >
             <div class="flex items-center gap-2 mb-4">
-              <div class="p-1.5 bg-slate-50 dark:bg-slate-800 rounded-md text-slate-600 dark:text-slate-400">
+              <div
+                class="p-1.5 bg-slate-50 dark:bg-slate-800 rounded-md text-slate-600 dark:text-slate-400"
+              >
                 <span class="material-symbols-outlined text-[20px]">history</span>
               </div>
               <p class="text-slate-500 dark:text-slate-400 text-sm font-medium">Recent Activity</p>
             </div>
             <div class="flex items-start gap-3 mt-auto" v-if="recentFiles.length > 0">
               <div :class="['p-1 rounded text-white', recentFiles[0]?.iconColorClass]">
-                <span class="material-symbols-outlined text-[18px]">{{ recentFiles[0]?.icon }}</span>
+                <span class="material-symbols-outlined text-[18px]">{{
+                  recentFiles[0]?.icon
+                }}</span>
               </div>
               <div>
-                <p class="text-sm font-medium text-slate-900 dark:text-white line-clamp-1">{{ recentFiles[0]?.name }}</p>
+                <p class="text-sm font-medium text-slate-900 dark:text-white line-clamp-1">
+                  {{ recentFiles[0]?.name }}
+                </p>
                 <p class="text-xs text-slate-500 mt-0.5">Uploaded recently</p>
               </div>
             </div>
@@ -306,35 +333,45 @@ onMounted(() => {
 
         <div class="flex flex-col gap-4">
           <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-            <h3 class="text-lg font-bold text-slate-900 dark:text-white">Recently Uploaded Files</h3>
+            <h3 class="text-lg font-bold text-slate-900 dark:text-white">
+              Recently Uploaded Files
+            </h3>
             <div class="flex gap-3">
-              <button class="flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 transition-colors">
+              <button
+                class="flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 transition-colors"
+              >
                 <span class="material-symbols-outlined text-[18px]">filter_list</span> Filter
               </button>
-              
-              <input 
-                type="file" 
-                ref="fileInputRef" 
-                class="hidden" 
-                multiple 
-                @change="handleFileUpload" 
+
+              <input
+                type="file"
+                ref="fileInputRef"
+                class="hidden"
+                multiple
+                @change="handleFileUpload"
               />
-              <button 
+              <button
                 @click="triggerFileInput"
                 :disabled="isUploading"
                 class="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-primary rounded-lg hover:bg-primary-hover transition-colors shadow-sm shadow-primary/30 disabled:opacity-70 disabled:cursor-not-allowed"
               >
-                <span v-if="isUploading" class="material-symbols-outlined text-[18px] animate-spin">autorenew</span>
-                <span v-else class="material-symbols-outlined text-[18px]">add</span> 
+                <span v-if="isUploading" class="material-symbols-outlined text-[18px] animate-spin"
+                  >autorenew</span
+                >
+                <span v-else class="material-symbols-outlined text-[18px]">add</span>
                 {{ isUploading ? 'Uploading...' : 'Upload New' }}
               </button>
             </div>
           </div>
 
-          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-sm">
+          <div
+            class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-sm"
+          >
             <div class="overflow-x-auto">
               <table class="w-full text-left text-sm">
-                <thead class="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-medium">
+                <thead
+                  class="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-medium"
+                >
                   <tr>
                     <th class="px-6 py-4 font-medium">File Name</th>
                     <th class="px-6 py-4 font-medium w-32">Type</th>
@@ -345,14 +382,17 @@ onMounted(() => {
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
-                  
                   <tr v-if="recentFiles.length === 0">
                     <td colspan="6" class="px-6 py-8 text-center text-slate-500">
                       No documents found. Start by uploading a new document.
                     </td>
                   </tr>
 
-                  <tr v-for="file in recentFiles" :key="file.id" class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group">
+                  <tr
+                    v-for="file in recentFiles"
+                    :key="file.id"
+                    class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group"
+                  >
                     <td class="px-6 py-4">
                       <div class="flex items-center gap-3">
                         <div :class="['p-2 rounded', file.iconColorClass]">
@@ -367,7 +407,12 @@ onMounted(() => {
                     <td class="px-6 py-4 text-slate-600 dark:text-slate-400">{{ file.type }}</td>
                     <td class="px-6 py-4 text-slate-600 dark:text-slate-400">
                       <div class="flex items-center gap-2">
-                        <div :class="['size-6 rounded-full flex items-center justify-center text-xs font-bold', file.uploaderColor]">
+                        <div
+                          :class="[
+                            'size-6 rounded-full flex items-center justify-center text-xs font-bold',
+                            file.uploaderColor,
+                          ]"
+                        >
                           {{ file.uploaderInitials }}
                         </div>
                         <span>{{ file.uploader }}</span>
@@ -375,90 +420,97 @@ onMounted(() => {
                     </td>
                     <td class="px-6 py-4 text-slate-600 dark:text-slate-400">{{ file.date }}</td>
                     <td class="px-6 py-4">
-                      <span 
+                      <span
                         v-if="file.status === 'Verified'"
                         class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-green-50 text-green-700 dark:bg-green-900/30 dark:text-green-400 border border-green-100 dark:border-green-800"
                       >
                         <span class="size-1.5 rounded-full bg-green-600 dark:bg-green-400"></span>
                         Verified
                       </span>
-                      <span 
+                      <span
                         v-else
                         class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-yellow-50 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400 border border-yellow-100 dark:border-yellow-800"
                       >
-                        <span class="size-1.5 rounded-full bg-yellow-600 dark:bg-yellow-400 animate-pulse"></span>
+                        <span
+                          class="size-1.5 rounded-full bg-yellow-600 dark:bg-yellow-400 animate-pulse"
+                        ></span>
                         Pending Review
                       </span>
                     </td>
                     <td class="px-6 py-4 text-right relative">
-                      <button 
-                        @click="toggleDropdown(file.id)" 
+                      <button
+                        @click="toggleDropdown(file.id)"
                         class="p-1 rounded-md text-slate-400 hover:text-primary hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                       >
                         <span class="material-symbols-outlined">more_vert</span>
                       </button>
 
-                      <div 
-                        v-if="activeDropdown === file.id" 
-                        @click="activeDropdown = null" 
+                      <div
+                        v-if="activeDropdown === file.id"
+                        @click="activeDropdown = null"
                         class="fixed inset-0 z-40 cursor-default"
                       ></div>
 
-                      <div 
-                        v-if="activeDropdown === file.id" 
+                      <div
+                        v-if="activeDropdown === file.id"
                         class="absolute right-8 top-10 w-48 bg-white dark:bg-slate-800 rounded-lg shadow-xl border border-slate-200 dark:border-slate-700 z-50 overflow-hidden text-left animate-bounce-short"
                       >
-                        <button 
-                          @click="downloadDocument(file.id, file.name)" 
+                        <button
+                          @click="downloadDocument(file.id, file.name)"
                           class="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
                         >
-                          <span class="material-symbols-outlined text-[18px]">download</span> 
+                          <span class="material-symbols-outlined text-[18px]">download</span>
                           Download
                         </button>
-                        
-                        <button 
+
+                        <button
                           class="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
                         >
-                          <span class="material-symbols-outlined text-[18px]">edit</span> 
+                          <span class="material-symbols-outlined text-[18px]">edit</span>
                           Edit Metadata
                         </button>
 
                         <div class="border-t border-slate-100 dark:border-slate-700 my-1"></div>
 
-                        <button 
+                        <button
                           class="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
                         >
-                          <span class="material-symbols-outlined text-[18px]">delete</span> 
+                          <span class="material-symbols-outlined text-[18px]">delete</span>
                           Delete File
                         </button>
                       </div>
                     </td>
                   </tr>
-
                 </tbody>
               </table>
             </div>
-            
-            <div class="flex items-center justify-between px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900">
+
+            <div
+              class="flex items-center justify-between px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900"
+            >
               <p class="text-sm text-slate-500 dark:text-slate-400">
-                Showing 
+                Showing
                 <span class="font-medium text-slate-900 dark:text-white">
-                  {{ recentFiles.length > 0 ? (currentPage - 1) * itemsPerPage + 1 : 0 }}-{{ (currentPage - 1) * itemsPerPage + recentFiles.length }}
-                </span> 
-                of 
-                <span class="font-medium text-slate-900 dark:text-white">{{ totalDocumentsData }}</span> 
+                  {{ recentFiles.length > 0 ? (currentPage - 1) * itemsPerPage + 1 : 0 }}-{{
+                    (currentPage - 1) * itemsPerPage + recentFiles.length
+                  }}
+                </span>
+                of
+                <span class="font-medium text-slate-900 dark:text-white">{{
+                  totalDocumentsData
+                }}</span>
                 results
               </p>
               <div class="flex gap-2">
-                <button 
-                  @click="prevPage" 
+                <button
+                  @click="prevPage"
                   :disabled="currentPage === 1"
                   class="px-3 py-1 text-sm border border-slate-300 dark:border-slate-700 rounded hover:bg-white dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                 >
                   Previous
                 </button>
-                <button 
-                  @click="nextPage" 
+                <button
+                  @click="nextPage"
                   :disabled="currentPage * itemsPerPage >= totalDocumentsData"
                   class="px-3 py-1 text-sm border border-slate-300 dark:border-slate-700 rounded hover:bg-white dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                 >
@@ -468,7 +520,6 @@ onMounted(() => {
             </div>
           </div>
         </div>
-
       </div>
     </main>
   </div>
@@ -476,9 +527,18 @@ onMounted(() => {
 
 <style scoped>
 @keyframes bounce-short {
-  0% { transform: scale(0.9); opacity: 0; }
-  60% { transform: scale(1.05); opacity: 1; }
-  100% { transform: scale(1); opacity: 1; }
+  0% {
+    transform: scale(0.9);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.05);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
 }
 .animate-bounce-short {
   animation: bounce-short 0.3s ease-out forwards;
