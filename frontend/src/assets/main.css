@@ -1,35 +1,64 @@
-@import './base.css';
+/* Mengimpor layer bawaan Tailwind */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 
-#app {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 2rem;
-  font-weight: normal;
-}
-
-a,
-.green {
-  text-decoration: none;
-  color: hsla(160, 100%, 37%, 1);
-  transition: 0.4s;
-  padding: 3px;
-}
-
-@media (hover: hover) {
-  a:hover {
-    background-color: hsla(160, 100%, 37%, 0.2);
+/* @layer base: Digunakan untuk mendefinisikan styling dasar elemen HTML 
+*/
+@layer base {
+  html {
+    font-family: 'Inter', sans-serif;
+    scroll-behavior: smooth;
   }
-}
 
-@media (min-width: 1024px) {
+  /* Mengatur warna background dan text default untuk Light Mode */
   body {
-    display: flex;
-    place-items: center;
+    @apply bg-background-light text-slate-900 antialiased;
+    /* Warna highlight saat text diblok */
+    @apply selection:bg-primary/20 selection:text-primary;
   }
 
-  #app {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    padding: 0 2rem;
+  /* Mengatur warna background dan text default untuk Dark Mode */
+  .dark body {
+    @apply bg-background-dark text-slate-100;
+    @apply selection:bg-primary/40 selection:text-white;
+  }
+}
+
+/* @layer utilities: Digunakan untuk class bantuan (utility) kustom
+*/
+@layer utilities {
+  /* Kustomisasi Scrollbar Elegan ala ArchiFlow */
+  .custom-scrollbar::-webkit-scrollbar,
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  
+  .custom-scrollbar::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  
+  .custom-scrollbar::-webkit-scrollbar-thumb,
+  ::-webkit-scrollbar-thumb {
+    @apply bg-slate-300 rounded-full transition-colors;
+  }
+  
+  /* Scrollbar Dark Mode */
+  .dark .custom-scrollbar::-webkit-scrollbar-thumb,
+  .dark ::-webkit-scrollbar-thumb {
+    @apply bg-slate-700;
+  }
+  
+  /* Scrollbar Hover State */
+  .custom-scrollbar::-webkit-scrollbar-thumb:hover,
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-slate-400;
+  }
+
+  .dark .custom-scrollbar::-webkit-scrollbar-thumb:hover,
+  .dark ::-webkit-scrollbar-thumb:hover {
+    @apply bg-slate-600;
   }
 }
