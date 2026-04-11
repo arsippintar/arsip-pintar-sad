@@ -47,9 +47,9 @@ Base.metadata.create_all(bind=engine)
 # ==========================================
 # KONFIGURASI DATABASE (POSTGRESQL)
 # ==========================================
-# DB_URL = "postgresql://admin_sad:password_db@100.100.20.51:2432/arsip_db"
-# DB_URL = "postgresql+psycopg://admin_sad:password_db@100.100.20.51:2432/arsip_db"
-DB_URL = "postgresql+psycopg://admin_sad:password_db@100.100.20.51:2432/arsip_db"
+# DB_URL = "postgresql://admin_sad:password_db@100.100.30.51:2432/arsip_db"
+# DB_URL = "postgresql+psycopg://admin_sad:password_db@100.100.30.51:2432/arsip_db"
+DB_URL = "postgresql+psycopg://admin_sad:password_db@100.100.30.51:2432/arsip_db"
 
 try:
     engine = create_engine(DB_URL)
