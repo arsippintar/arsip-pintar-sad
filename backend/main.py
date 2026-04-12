@@ -135,7 +135,17 @@ def bersihkan_teks(teks):
 
 
 def send_reset_email(email_to: str, token: str):
-    reset_link = f"http://127.0.0.1:5173/reset-password?token={token}"
+    protocol = os.getenv("FRONTEND_PROTOCOL", "http")
+    host = os.getenv("FRONTEND_HOST", "127.0.0.1")
+    port = os.getenv("FRONTEND_PORT")
+    path = os.getenv("FRONTEND_RESET_PATH", "/reset-password")
+    port_suffix = f":{port}" if port else ""
+    base_url = f"{protocol}://{host}{port_suffix}{path}"
+    reset_link = f"{base_url}?token={token}"
+    
+
+    print(f"DEBUG: Link reset dikirim -> {reset_link}")
+
     msg = MIMEMultipart()
     msg['Subject'] = 'Arsip Pintar -Reset Password Anda'
     msg['From'] = SENDER_EMAIL
