@@ -23,6 +23,15 @@ class UserOut(UserBase):
     class Config:
         from_attributes = True # Agar Pydantic bisa membaca model SQLAlchemy
 
+class UserMeResponse(BaseModel):
+    id: UUID
+    email: EmailStr
+    penyimpanan_terpakai_byte: int
+    kuota_penyimpanan_byte: int
+
+    class Config:
+        from_attributes = True
+
 # --- TOKEN SCHEMAS ---
 
 class Token(BaseModel):

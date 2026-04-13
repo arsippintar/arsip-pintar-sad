@@ -28,6 +28,7 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     penyimpanan_terpakai_byte: Mapped[int] = mapped_column(BigInteger, default=0)
     kuota_penyimpanan_byte: Mapped[int] = mapped_column(BigInteger)
+    refresh_token = mapped_column(String(500), nullable=True)
 
     # Relasi
     dokumen: Mapped[List["Dokumen"]] = relationship("Dokumen", back_populates="uploader")

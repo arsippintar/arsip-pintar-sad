@@ -19,7 +19,7 @@ from minio import Minio
 from minio.commonconfig import CopySource
 from sqlalchemy import create_engine, text, or_, func
 from sqlalchemy.orm import Session, joinedload
-from fastapi import FastAPI, UploadFile, File, HTTPException, Depends, status, BackgroundTasks
+from fastapi import FastAPI, UploadFile, File, HTTPException, Depends, status, BackgroundTasks, Response, Cookie
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordBearer
 from fastapi.responses import StreamingResponse
@@ -34,7 +34,7 @@ from models import (
 )
 
 from schemas import (
-    UserBase, UserLogin, UserRegister, UserOut, Token, TokenPayload, ForgotPasswordRequest, ResetPasswordRequest, 
+    UserBase, UserLogin, UserRegister, UserOut, UserMeResponse, Token, TokenPayload, ForgotPasswordRequest, ResetPasswordRequest, 
 )
 
 # Load Environment Variables
@@ -44,7 +44,8 @@ app = FastAPI(title="Sistem Arsip Pintar API - SAD22")
 
 SECRET_KEY = os.getenv("SECRET_KEY", "default-secret-key-aman")
 ALGORITHM = os.getenv("ALGORITHM", "HS256")
-ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 60)) 
+ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES")) 
+REFRESH_TOKEN_EXPIRE_DAYS= int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS")) 
 
 SMTP_SERVER = os.getenv("SMTP_SERVER")
 SMTP_PORT = int(os.getenv("SMTP_PORT", 587))
@@ -80,9 +81,12 @@ except Exception as e:
 # Perintah ini akan otomatis membuat tabel di PostgreSQL jika belum ada
 models.Base.metadata.create_all(bind=engine)
 
+
+allowed_origins_str = os.getenv("ALLOWED_ORIGINS", "http://localhost:5173")
+origins = allowed_origins_str.split(",")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"], # Di tahap produksi nanti ganti dengan IP frontend Anda
+    allow_origins=origins, # Di tahap produksi nanti ganti dengan IP frontend Anda
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -107,6 +111,12 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
     to_encode = data.copy()
     expire = datetime.now(timezone.utc) + (expires_delta or timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES))
     to_encode.update({"exp": expire})
+    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+
+def create_refresh_token(data: dict, expires_delta: Optional[timedelta] = None):
+    to_encode = data.copy()
+    expire = datetime.now(timezone.utc) + (expires_delta or timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS))
+    to_encode.update({"exp": expire, "type": "refresh"})
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
 def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
@@ -135,33 +145,64 @@ def bersihkan_teks(teks):
 
 
 def send_reset_email(email_to: str, token: str):
-    protocol = os.getenv("FRONTEND_PROTOCOL", "http")
-    host = os.getenv("FRONTEND_HOST", "127.0.0.1")
+    # Ambil variabel dari env atau gunakan default (menyesuaikan screenshot kamu)
+    app_name = os.getenv("VITE_APP_NAME", "Arsip Pintar")
+    app_description = os.getenv("VITE_APP_DESCRIPTION", "AI-driven classification and archival")
+    
+    # Logika link reset
+    protocol = os.getenv("FRONTEND_PROTOCOL", "https")
+    host = os.getenv("FRONTEND_HOST", "aziz-sad.61262.online")
     port = os.getenv("FRONTEND_PORT")
     path = os.getenv("FRONTEND_RESET_PATH", "/reset-password")
     port_suffix = f":{port}" if port else ""
-    base_url = f"{protocol}://{host}{port_suffix}{path}"
-    reset_link = f"{base_url}?token={token}"
-    
+    reset_link = f"{protocol}://{host}{port_suffix}{path}?token={token}"
 
-    print(f"DEBUG: Link reset dikirim -> {reset_link}")
-
-    msg = MIMEMultipart()
-    msg['Subject'] = 'Arsip Pintar -Reset Password Anda'
-    msg['From'] = SENDER_EMAIL
+    msg = MIMEMultipart("alternative")
+    msg['Subject'] = f'Password Reset - {app_name}'
+    msg['From'] = f"{app_name} <{SENDER_EMAIL}>"
     msg['To'] = email_to
 
-    body = f"""
-    Halo,
-    Kami menerima permintaan reset password untuk akun Arsip Pintar Anda.
-    Silakan klik tautan di bawah ini (berlaku 15 menit):
-    {reset_link}
-    Jika Anda tidak merasa melakukan permintaan ini, silakan abaikan.
-    
-    Salam,
-    Tim Arsip Pintar
+    # Template HTML dengan desain Card sesuai gambar referensi
+    html_body = f"""
+    <html>
+    <head>
+        <style>
+            .btn-blue:hover {{ background-color: #1d4ed8 !important; }}
+        </style>
+    </head>
+    <body style="background-color: #f3f4f6; padding: 40px 10px; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0;">
+        <div style="max-width: 500px; margin: 0 auto;">
+
+            <div style="background-color: white; border-radius: 16px; padding: 40px; text-align: center; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);">
+                <h1 style="color: #111827; font-size: 28px; margin-top: 0; margin-bottom: 10px; font-weight: 600;">Password Reset</h1>
+                
+                <p style="color: #4b5563; font-size: 16px; line-height: 24px; margin-bottom: 30px;">
+                    Sepertinya Anda lupa password untuk akun <b>{app_name}</b>. Jika benar, klik tombol di bawah untuk mereset password Anda.
+                </p>
+
+                <div style="margin-bottom: 30px;">
+                    <a href="{reset_link}" class="btn-blue" 
+                       style="background-color: #2563eb; color: white; padding: 14px 32px; text-decoration: none; border-radius: 8px; font-weight: 600; display: inline-block; font-size: 16px;">
+                       Reset My Password
+                    </a>
+                </div>
+
+                <p style="color: #6b7280; font-size: 14px;">
+                    Jika Anda tidak merasa melakukan permintaan ini, abaikan email ini dengan aman.
+                </p>
+            </div>
+
+            <div style="text-align: center; margin-top: 30px; color: #9ca3af; font-size: 12px;">
+                <p style="margin-bottom: 5px;">{app_name} - {app_description}</p>
+                <p>Jika tombol bermasalah, klik link berikut:<br>
+                <a href="{reset_link}" style="color: #2563eb; word-break: break-all;">{reset_link}</a></p>
+                <p style="margin-top: 20px;">Powered by Tim SAD 202622</p>
+            </div>
+        </div>
+    </body>
+    </html>
     """
-    msg.attach(MIMEText(body, 'plain'))
+    msg.attach(MIMEText(html_body, 'html'))
 
     try:
         server = smtplib.SMTP(SMTP_SERVER, SMTP_PORT, timeout=15) # Tambahkan timeout
@@ -308,7 +349,7 @@ async def register(user_data: UserRegister, db: Session = Depends(get_db)):
 
 
 @app.post("/login", response_model=Token)
-async def login(credentials: UserLogin, db: Session = Depends(get_db)):
+async def login(credentials: UserLogin, response: Response, db: Session = Depends(get_db)):
     # 1. Cari user berdasarkan email
     user = db.query(User).filter(User.email == credentials.email).first()
     
@@ -318,18 +359,90 @@ async def login(credentials: UserLogin, db: Session = Depends(get_db)):
     
     # 3. Buat JWT dengan 'sub' berisi UUID User
     access_token = create_access_token(data={"sub": str(user.id)})
+    refresh_token = create_refresh_token(data={"sub": str(user.id)})
+    cookie_max_age = REFRESH_TOKEN_EXPIRE_DAYS * 24 * 3600
+
+    user.refresh_token = refresh_token
+    db.commit()
+
+    response.set_cookie(
+        key="refresh_token",
+        value=refresh_token,
+        httponly=True,   # KUNCI: JS tidak bisa baca ini
+        secure=False,     # Hanya lewat HTTPS nanti di set True #PENTING
+        samesite="lax",  # Proteksi CSRF
+        # samesite="none",
+        max_age=cookie_max_age,
+        path="/",
+    )
+
     
     return {"access_token": access_token, "token_type": "bearer"}
 
+@app.post("/logout")
+async def logout(
+    response: Response, 
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user) # Pastikan user login dulu sebelum logout
+):
+    # 1. Hapus refresh token di database (Revocation)
+    current_user.refresh_token = None
+    db.commit()
+
+    # 2. Hapus cookie di browser
+    response.delete_cookie(
+        key="refresh_token",
+        httponly=True,
+        samesite="lax",
+        secure=False,     # Hanya lewat HTTPS nanti di set True #PENTING
+        # Jika di production pakai https, tambahkan secure=True
+    )
+
+    return {"message": "Berhasil logout dan sesi telah dihapus"}
+
+@app.post("/refresh")
+async def refresh_access_token(
+    refresh_token: str = Cookie(None), 
+    db: Session = Depends(get_db)
+):
+    if not refresh_token:
+        raise HTTPException(status_code=401, detail="Refresh token missing")
+
+    try:
+        # 1. Decode token untuk ambil User ID
+        payload = jwt.decode(refresh_token, SECRET_KEY, algorithms=[ALGORITHM])
+        user_id = payload.get("sub")
+        
+        if not user_id or payload.get("type") != "refresh":
+            raise HTTPException(status_code=401, detail="Invalid refresh token")
+
+        # 2. COCOKKAN DENGAN DATABASE (Kunci Keamanan)
+        user = db.query(User).filter(User.id == user_id).first()
+        if not user or user.refresh_token != refresh_token:
+            raise HTTPException(status_code=401, detail="Refresh token revoked or mismatch")
+
+        # 3. Buat Access Token baru
+        new_access_token = create_access_token(data={"sub": str(user.id)})
+
+        return {"access_token": new_access_token, "token_type": "bearer"}
+
+    except jwt.JWTError:
+        raise HTTPException(status_code=401, detail="Refresh token expired")
+
+@app.get("/users/me", response_model=UserMeResponse)
+async def get_my_profile(current_user: User = Depends(get_current_user)):
+    # current_user diambil dari token yang dikirim via Header Authorization
+    return current_user
 
 @app.post("/forgot-password")
 async def forgot_password(request: ForgotPasswordRequest, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == request.email).first()
     
     if user:
+        hash_fragment = user.password_hash[-10:]
         # Buat token reset (berlaku 15 menit)
         token = create_access_token(
-            data={"sub": str(user.id), "type": "reset"}, 
+            data={"sub": str(user.id), "type": "reset", "ph": hash_fragment}, 
             expires_delta=timedelta(minutes=15)
         )
 
@@ -344,6 +457,7 @@ async def reset_password(request: ResetPasswordRequest, db: Session = Depends(ge
     try:
         payload = jwt.decode(request.token, SECRET_KEY, algorithms=[ALGORITHM])
         user_id: str = payload.get("sub")
+        token_hash_fragment = payload.get("ph")
         
         if payload.get("type") != "reset":
             raise HTTPException(status_code=400, detail="Tipe token tidak valid")
@@ -351,6 +465,13 @@ async def reset_password(request: ResetPasswordRequest, db: Session = Depends(ge
         user = db.query(User).filter(User.id == user_id).first()
         if not user:
             raise HTTPException(status_code=404, detail="User tidak ditemukan")
+
+        current_hash_fragment = user.password_hash[-10:]
+        if token_hash_fragment != current_hash_fragment:
+            raise HTTPException(
+                status_code=400, 
+                detail="Token sudah kadaluarsa atau sudah pernah digunakan sebelumnya"
+            )
             
         # Update kolom password_hash
         user.password_hash = get_password_hash(request.new_password)
