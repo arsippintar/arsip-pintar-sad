@@ -35,9 +35,9 @@ pipeline {
                         'MINIO_URL=100.100.30.51:3000',
                         'BUCKET_NAME=arsip-dokumen-test'
                     ]) {
-                    sh '''
+                        sh '''
 
-                    echo "Menghidupkan Environment Testing..."
+                        echo "Menghidupkan Environment Testing..."
                         cd ..
                         docker compose -f docker-compose.test.yml up -d
                         
@@ -45,18 +45,18 @@ pipeline {
                         sleep 5
                         
                         cd backend
-                    . venv/bin/activate
-                    
-                    echo "Menjalankan seluruh test di folder backend/tests/..."
-                    python3 -m pytest tests/
-                    echo "Test Backend Aman!"
-                    echo "Menghancurkan Environment Testing..."
-                        cd ..
-                        docker compose -f docker-compose.test.yml down -v
-                    '''
+                        . venv/bin/activate
+                        
+                        echo "Menjalankan seluruh test di folder backend/tests/..."
+                        python3 -m pytest tests/
+                        echo "Test Backend Aman!"
+                        echo "Menghancurkan Environment Testing..."
+                            cd ..
+                            docker compose -f docker-compose.test.yml down -v
+                        '''
+                    }
                 }
             }
-        }
 
         stage('Frontend: Build') {
             steps {
@@ -84,6 +84,7 @@ pipeline {
                 }
             }
         }
+    }
     }
     
     post {
