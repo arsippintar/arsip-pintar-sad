@@ -9,7 +9,7 @@ load_dotenv()
 user = os.getenv("DB_USER")
 password = os.getenv("DB_PASSWORD")
 host = os.getenv("DB_HOST")
-port = os.getenv("DB_PORT")
+port = os.getenv("DB_PORT", "5432")
 db_name = os.getenv("DB_NAME")
 # Sesuaikan dengan URL yang sudah berhasil di main.py
 DB_URL = f"postgresql+psycopg://{user}:{password}@{host}:{port}/{db_name}"
