@@ -36,7 +36,6 @@ pipeline {
                         'BUCKET_NAME=arsip-dokumen-test'
                     ]) {
                         sh '''
-
                         echo "Menghidupkan Environment Testing..."
                         cd ..
                         docker compose -f docker-compose.test.yml up -d
@@ -50,13 +49,15 @@ pipeline {
                         echo "Menjalankan seluruh test di folder backend/tests/..."
                         python3 -m pytest tests/
                         echo "Test Backend Aman!"
+                        
                         echo "Menghancurkan Environment Testing..."
-                            cd ..
-                            docker compose -f docker-compose.test.yml down -v
+                        cd ..
+                        docker compose -f docker-compose.test.yml down -v
                         '''
                     }
                 }
             }
+        }
 
         stage('Frontend: Build') {
             steps {
@@ -77,15 +78,14 @@ pipeline {
             steps {
                 dir('frontend') {
                     sh '''
-                    echo "Menjalankan script "test" yang ada di package.json ..."
+                    echo "Menjalankan script test yang ada di package.json ..."
                     npm run test             
-                    echo "Test Frontend Aman!..."
+                    echo "Test Frontend Aman!"
                     '''
                 }
             }
         }
-    }
-    }
+    } // <-- Penutup blok 'stages' yang benar (Hanya Satu!)
     
     post {
         success {
