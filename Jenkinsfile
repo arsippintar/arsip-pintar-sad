@@ -30,14 +30,29 @@ pipeline {
                         'DB_HOST=100.100.30.51', 
                         'DB_PORT=3432', 
                         'DB_NAME=arsip_db_test',
-                        'MINIO_URL=100.100.30.51:3000'
+                        'DB_USER=admin_sad',
+                        'DB_PASSWORD=password_db',
+                        'MINIO_URL=100.100.30.51:3000',
+                        'BUCKET_NAME=arsip-dokumen-test'
                     ]) {
                     sh '''
+
+                    echo "Menghidupkan Environment Testing..."
+                        cd ..
+                        docker compose -f docker-compose.test.yml up -d
+                        
+                        echo "Menunggu database siap..."
+                        sleep 5
+                        
+                        cd backend
                     . venv/bin/activate
                     
                     echo "Menjalankan seluruh test di folder backend/tests/..."
                     python3 -m pytest tests/
                     echo "Test Backend Aman!"
+                    echo "Menghancurkan Environment Testing..."
+                        cd ..
+                        docker compose -f docker-compose.test.yml down -v
                     '''
                 }
             }

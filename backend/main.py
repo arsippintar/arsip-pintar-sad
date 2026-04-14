@@ -42,10 +42,10 @@ load_dotenv()
 
 app = FastAPI(title="Sistem Arsip Pintar API - SAD22")
 
-SECRET_KEY = os.getenv("SECRET_KEY", "default-secret-key-aman")
+SECRET_KEY = os.getenv("SECRET_KEY", "rahasia-untuk-testing-saja")
 ALGORITHM = os.getenv("ALGORITHM", "HS256")
-ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES")) 
-REFRESH_TOKEN_EXPIRE_DAYS= int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS")) 
+ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "10")) 
+REFRESH_TOKEN_EXPIRE_DAYS= int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "1")) 
 
 SMTP_SERVER = os.getenv("SMTP_SERVER")
 SMTP_PORT = int(os.getenv("SMTP_PORT", 587))
@@ -53,8 +53,8 @@ SENDER_EMAIL = os.getenv("SENDER_EMAIL")
 SENDER_PASSWORD = os.getenv("SENDER_PASSWORD")
 
 MINIO_URL = os.getenv("MINIO_URL", "localhost:9000")
-MINIO_ACCESS_KEY = os.getenv("MINIO_ACCESS_KEY")
-MINIO_SECRET_KEY = os.getenv("MINIO_SECRET_KEY")
+MINIO_ACCESS_KEY = os.getenv("MINIO_ACCESS_KEY", "admin_minio")
+MINIO_SECRET_KEY = os.getenv("MINIO_SECRET_KEY", "password_minio")
 BUCKET_NAME = os.getenv("BUCKET_NAME", "arsip-dokumen")
 
 pwd_context = CryptContext(schemes=["argon2"], deprecated="auto")
