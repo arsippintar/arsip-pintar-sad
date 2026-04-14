@@ -38,7 +38,7 @@ pipeline {
                         sh '''
                         echo "Menghidupkan Environment Testing..."
                         cd ..
-                        docker compose -f docker-compose.test.yml up -d
+                        docker-compose -f docker-compose.test.yml up -d
                         
                         echo "Menunggu database siap..."
                         sleep 5
@@ -52,7 +52,7 @@ pipeline {
                         
                         echo "Menghancurkan Environment Testing..."
                         cd ..
-                        docker compose -f docker-compose.test.yml down -v
+                        docker-compose -f docker-compose.test.yml down -v
                         '''
                     }
                 }
