@@ -6,9 +6,7 @@ pipeline {
     }
 
     stages {
-        // TAHAP CHECKOUT DIHAPUS KARENA JENKINS SUDAH MELAKUKANNYA OTOMATIS
-
-        stage('Check Backend (FastAPI)') {
+        stage('Backend: Build & Check') {
             steps {
                 dir('backend') {
                     sh '''
@@ -19,13 +17,27 @@ pipeline {
                     
                     echo "Pengecekan sintaks Python..."
                     python3 -m py_compile main.py
-                    echo "Backend Aman!"
+                    echo "Build Backend Aman!"
                     '''
                 }
             }
         }
 
-        stage('Build Frontend (Vue)') {
+        stage('Backend: Unit Test') {
+            steps {
+                dir('backend') {
+                    sh '''
+                    . venv/bin/activate
+                    
+                    echo "Menjalankan seluruh test di folder backend/tests/..."
+                    python3 -m pytest tests/
+                    echo "Test Backend Aman!"
+                    '''
+                }
+            }
+        }
+
+        stage('Frontend: Build') {
             steps {
                 dir('frontend') {
                     sh '''
@@ -34,7 +46,19 @@ pipeline {
                     
                     echo "Proses Build Frontend..."
                     npm run build
-                    echo "Frontend Build Aman!"
+                    echo "Build Frontend Aman!"
+                    '''
+                }
+            }
+        }
+
+        stage('Frontend: Unit Test') {
+            steps {
+                dir('frontend') {
+                    sh '''
+                    echo "Menjalankan script "test" yang ada di package.json ..."
+                    npm run test             
+                    echo "Test Frontend Aman!..."
                     '''
                 }
             }
@@ -43,10 +67,10 @@ pipeline {
     
     post {
         success {
-            echo "✅ Build Sukses! Tidak ada error sintaksis yang terdeteksi."
+            echo "✅ SEMPURNA! Build Sukses dan Semua Test (Backend & Frontend) Lolos."
         }
         failure {
-            echo "❌ Build Gagal! Cek log Jenkins untuk melihat letak error sintaksisnya."
+            echo "❌ GAGAL! Periksa log Jenkins untuk melihat proses mana yang error."
         }
     }
 }
