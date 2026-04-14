@@ -1,0 +1,26 @@
+version: '3.8'
+
+services:
+  # 1. Database Khusus Testing
+  postgres_test:
+    image: postgres:15
+    container_name: sad_postgres_test
+    environment:
+      POSTGRES_USER: admin_sad
+      POSTGRES_PASSWORD: password_db
+      POSTGRES_DB: arsip_db_test
+    ports:
+      - "3432:5432"
+    # Tidak perlu volume permanen, karena data testing boleh hilang setelah selesai
+
+  # 2. MinIO Khusus Testing
+  minio_test:
+    image: minio/minio
+    container_name: sad_minio_test
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: admin_minio
+      MINIO_ROOT_PASSWORD: password_minio
+    ports:
+      - "3000:9000"   # Port API Testing
+      - "3001:9001"   # Port Web Console Testing

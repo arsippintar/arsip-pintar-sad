@@ -26,6 +26,12 @@ pipeline {
         stage('Backend: Unit Test') {
             steps {
                 dir('backend') {
+                    withEnv([
+                        'DB_HOST=100.100.30.51', 
+                        'DB_PORT=3432', 
+                        'DB_NAME=arsip_db_test',
+                        'MINIO_URL=100.100.30.51:3000'
+                    ]) {
                     sh '''
                     . venv/bin/activate
                     
