@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import api from '../api'
 import { APP_CONFIG } from '../config/app'
 
 const router = useRouter()
+const route = useRoute()
 
 // State untuk form login
 const email = ref<string>('')
@@ -53,9 +54,11 @@ const handleLogin = async () => {
     storage.setItem('access_token', response.data.access_token)
     storage.setItem('user_name', response.data.full_name || 'Admin User')
     storage.setItem('user_email', email.value.trim().toLowerCase())
-
+    
+    const targetPath = route.query.redirect as string || '/'
+    router.push(targetPath)
     // Arahkan ke Dashboard
-    router.push('/')
+    // router.push('/')
   } catch (error: any) {
     // Menangkap error validasi Pydantic (seperti yang Anda alami)
     if (error.response?.status === 422) {

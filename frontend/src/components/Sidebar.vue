@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useQuery } from '@tanstack/vue-query'
 import api from '../api'
 import { APP_CONFIG } from '../config/app'
 
@@ -8,34 +9,58 @@ const route = useRoute()
 const router = useRouter() // Tambahkan router untuk redirect ke /login
 const isCollapsed = ref(false)
 
-// 1. STATE PROFIL
-const currentUser = ref({
-  full_name: localStorage.getItem('user_name') || 'Memuat...',
-  email: localStorage.getItem('user_email') || 'Memuat...',
-  role: 'user',
+
+const { data: user, isLoading, isError } = useQuery({
+  queryKey: ['user-me'],
+  queryFn: async () => {
+    const response = await api.get('/users/me')
+    return response.data
+  },
+  staleTime: 1000 * 60 * 5, // Data dianggap segar selama 5 menit
 })
 
-const fetchUserProfile = async () => {
-  try {
-    const response = await api.get('/users/me')
-    currentUser.value = response.data
-    localStorage.setItem('user_name', response.data.full_name)
-    localStorage.setItem('user_email', response.data.email)
-  } catch (error) {
-    console.error('Gagal mengambil data profil:', error)
-  }
-}
-
-onMounted(() => {
-  fetchUserProfile()
+const displayName = computed(() => {
+  if (!user.value) return 'User'
+  const namePart = user.value.email.split('@')[0]
+  return namePart.charAt(0).toUpperCase() + namePart.slice(1)
 })
 
 const avatarUrl = computed(() => {
-  const encodedName = encodeURIComponent(currentUser.value.full_name)
-  return `https://ui-avatars.com/api/?name=${encodedName}&background=1152d4&color=fff`
+  const name = encodeURIComponent(displayName.value)
+  // Pakai ui-avatars agar tetap keren meski tidak ada foto profil
+  return `https://ui-avatars.com/api/?name=${name}&background=1152d4&color=fff`
 })
 
 const isActive = (path: string) => route.path === path
+
+// // 1. STATE PROFIL
+// const currentUser = ref({
+//   full_name: localStorage.getItem('user_name') || 'Memuat...',
+//   email: localStorage.getItem('user_email') || 'Memuat...',
+//   role: 'user',
+// })
+
+// const fetchUserProfile = async () => {
+//   try {
+//     const response = await api.get('/users/me')
+//     currentUser.value = response.data
+//     localStorage.setItem('user_name', response.data.full_name)
+//     localStorage.setItem('user_email', response.data.email)
+//   } catch (error) {
+//     console.error('Gagal mengambil data profil:', error)
+//   }
+// }
+
+// onMounted(() => {
+//   fetchUserProfile()
+// })
+
+// const avatarUrl = computed(() => {
+//   const encodedName = encodeURIComponent(currentUser.value.full_name)
+//   return `https://ui-avatars.com/api/?name=${encodedName}&background=1152d4&color=fff`
+// })
+
+// const isActive = (path: string) => route.path === path
 
 // ==========================================
 // 2. LOGIKA LOGOUT MODAL
@@ -46,11 +71,18 @@ const cancelLogout = () => {
   showLogoutModal.value = false
 }
 
-const confirmLogout = () => {
-  showLogoutModal.value = false
-  localStorage.clear()
-  sessionStorage.clear()
-  router.push('/login')
+const confirmLogout = async () => {
+  try {
+    await api.post('/logout')
+  } catch (error) {
+    console.error("Logout backend gagal, bersihkan sesi lokal", error)
+  } finally {
+    showLogoutModal.value = false
+    localStorage.removeItem('access_token')
+    localStorage.clear()
+    sessionStorage.clear()
+    router.push('/login')
+  }
 }
 </script>
 
@@ -236,10 +268,16 @@ const confirmLogout = () => {
           :src="avatarUrl"
           class="size-9 rounded-full bg-slate-700 object-cover shrink-0 border border-slate-700"
         />
+
         <div v-if="!isCollapsed" class="flex flex-col min-w-0">
-          <p class="text-sm font-semibold text-white truncate">{{ currentUser.full_name }}</p>
-          <p class="text-xs text-slate-500 truncate">{{ currentUser.role || currentUser.email }}</p>
+          <p v-if="isLoading" class="text-sm text-slate-500 animate-pulse">Memuat...</p>
+          <template v-else-if="user">
+            <p class="text-sm font-semibold text-white truncate">{{ displayName }}</p>
+            <p class="text-xs text-slate-500 truncate">{{ user.email }}</p>
+          </template>
+          <p v-else-if="isError" class="text-xs text-red-500">Error Load</p>
         </div>
+
         <div
           v-if="isCollapsed"
           class="absolute left-16 bg-red-600 text-white text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity whitespace-nowrap z-50"

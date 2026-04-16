@@ -7,4 +7,4 @@ Base.metadata.drop_all(bind=engine)
 print("Merakit ulang tabel dengan struktur baru...")
 Base.metadata.create_all(bind=engine)
 
-print("âœ… SUKSES: Database berhasil di-reset ke versi terbaru!")
+print("SUKSES: Database berhasil di-reset ke versi terbaru!")
