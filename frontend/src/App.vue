@@ -1,11 +1,16 @@
 <script setup lang="ts">
-import { RouterView, useRoute } from 'vue-router'
-import Sidebar from './components/Sidebar.vue'
-const route = useRoute()
+import { RouterView } from 'vue-router'
+// import Sidebar from './components/Sidebar.vue'
 </script>
 
 <template>
-  <Sidebar v-if="!route.meta?.hideSidebar" />
-  
-  <RouterView />
+  <div class="flex min-h-screen bg-slate-950">
+    
+    <!-- <Sidebar v-if="!$route.meta.hideSidebar" /> -->
+
+    <main class="flex-1 min-w-0 overflow-auto">
+      <RouterView />
+    </main>
+
+  </div>
 </template>

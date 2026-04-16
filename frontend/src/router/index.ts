@@ -16,13 +16,13 @@ const router = createRouter({
       path: '/login',
       name: 'login',
       component: LoginView,
-      meta: { isPublic: true },
+      meta: { isPublic: true, hideSidebar: true },
     },
     {
       path: '/register',
       name: 'register',
       component: RegisterView,
-      meta: { isPublic: true },
+      meta: { isPublic: true, hideSidebar: true },
     },
     {
       path: '/forgot-password',
@@ -64,7 +64,7 @@ const router = createRouter({
       path: '/:pathMatch(.*)*',
       name: 'NotFound',
       component: NotFoundView,
-      meta: { isPublic: true },
+      meta: { isPublic: true, hideSidebar: true },
     },
   ],
 })
