@@ -3,7 +3,7 @@ import { computed, ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useQuery } from '@tanstack/vue-query'
 import api from '../api'
-import { APP_CONFIG } from '../config/app'
+
 
 const route = useRoute()
 const router = useRouter() // Tambahkan router untuk redirect ke /login

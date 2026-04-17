@@ -78,7 +78,7 @@ except Exception as e:
     svm_model = None
     print(f"Peringatan: Model SVM gagal dimuat. Error: {e}")
 
-# Perintah ini akan otomatis membuat tabel di PostgreSQL jika belum ada
+
 models.Base.metadata.create_all(bind=engine)
 
 
@@ -133,7 +133,6 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
     except jwt.JWTError:
         raise credentials_exception
         
-    # Sesuai models.py: kolom 'id' adalah UUID
     user = db.query(User).filter(User.id == user_id).first()
     if user is None:
         raise credentials_exception
@@ -145,7 +144,7 @@ def bersihkan_teks(teks):
 
 
 def send_reset_email(email_to: str, token: str):
-    # Ambil variabel dari env atau gunakan default (menyesuaikan screenshot kamu)
+
     app_name = os.getenv("VITE_APP_NAME", "Arsip Pintar")
     app_description = os.getenv("VITE_APP_DESCRIPTION", "AI-driven classification and archival")
     
@@ -162,7 +161,7 @@ def send_reset_email(email_to: str, token: str):
     msg['From'] = f"{app_name} <{SENDER_EMAIL}>"
     msg['To'] = email_to
 
-    # Template HTML dengan desain Card sesuai gambar referensi
+
     html_body = f"""
     <html>
     <head>
@@ -282,10 +281,16 @@ def proses_ekstraksi_dokumen(dokumen_id: str, db: Session):
         metadata.status_klasifikasi = f"Error: {str(e)}"[:50]
         db.commit()
 
-MAX_FILE_SIZE = 5 * 1024 * 1024  # 5 MB
-ALLOWED_EXTENSIONS = {"pdf", "docx", "jpg", "jpeg", "png"}
+MAX_FILE_SIZE = int(os.getenv("MAX_FILE_SIZE", 5242880))
+ALLOWED_EXTENSIONS = set(os.getenv("ALLOWED_EXTENSIONS", "pdf,docx,jpg,jpeg,png").split(","))
 
-DB_URL = "postgresql+psycopg://admin_sad:password_db@100.100.30.51:2432/arsip_db"
+DB_USER = os.getenv("DB_USER", "admin_sad")
+DB_PASSWORD = os.getenv("DB_PASSWORD", "password_db")
+DB_HOST = os.getenv("DB_HOST", "localhost")
+DB_PORT = os.getenv("DB_PORT", "3432")
+DB_NAME = os.getenv("DB_NAME", "arsip_db_test")
+
+DB_URL = "postgresql+psycopg://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
 
 try:
     engine = create_engine(DB_URL)
@@ -336,7 +341,7 @@ async def register(user_data: UserRegister, db: Session = Depends(get_db)):
         email=user_data.email,
         password_hash=get_password_hash(user_data.password),
         penyimpanan_terpakai_byte=0,
-        kuota_penyimpanan_byte=10 * 1024 * 1024 * 1024 # Default 10GB
+        kuota_penyimpanan_byte=KUOTA_USER_GB * 1024 * 1024 * 1024 # Default 10GB
     )
     
     try:
@@ -447,7 +452,7 @@ async def forgot_password(request: ForgotPasswordRequest, background_tasks: Back
             expires_delta=timedelta(minutes=15)
         )
 
-        print(f"\n🔑 DEBUG RESET TOKEN: {token}\n")
+        # print(f"\n DEBUG RESET TOKEN: {token}\n")
         # Kirim email di latar belakang (Non-blocking)
         background_tasks.add_task(send_reset_email, user.email, token)
         
