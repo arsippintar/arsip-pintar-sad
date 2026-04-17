@@ -326,12 +326,13 @@ def health_check():
 
 @app.post("/register", response_model=UserOut)
 async def register(user_data: UserRegister, db: Session = Depends(get_db)):
-    # 1. Cek duplikasi email
+
     if db.query(User).filter(User.email == user_data.email).first():
         raise HTTPException(status_code=400, detail="Email sudah terdaftar")
     
     # 2. Buat User baru (Sesuaikan nama kolom models.py)
     new_user = User(
+        nama_lengkap=user_data.nama_lengkap,
         email=user_data.email,
         password_hash=get_password_hash(user_data.password),
         penyimpanan_terpakai_byte=0,

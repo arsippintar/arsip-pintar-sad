@@ -79,7 +79,7 @@ const handleRegister = async () => {
     // Memanggil API Backend FastAPI
     // Pastikan property menggunakan full_name (snake_case) sesuai skema UserRegister di main.py
     const response = await api.post('/register', {
-      full_name: fullName.value.trim(), // Pastikan pakai underscore agar sesuai dengan Pydantic di backend
+      nama_lengkap: fullName.value.trim(), // Pastikan pakai underscore agar sesuai dengan Pydantic di backend
       email: email.value.trim().toLowerCase(),
       password: password.value.trim(),
     })

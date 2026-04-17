@@ -13,6 +13,8 @@ class UserLogin(BaseModel):
     password: str
 
 class UserRegister(UserBase):
+    nama_lengkap: str
+    email: EmailStr
     password: str = Field(..., min_length=8)
 
 class UserOut(UserBase):
@@ -25,6 +27,7 @@ class UserOut(UserBase):
 
 class UserMeResponse(BaseModel):
     id: UUID
+    nama_lengkap: str
     email: EmailStr
     penyimpanan_terpakai_byte: int
     kuota_penyimpanan_byte: int

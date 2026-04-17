@@ -21,6 +21,9 @@ const { data: user, isLoading, isError } = useQuery({
 
 const displayName = computed(() => {
   if (!user.value) return 'User'
+  if (user.value.nama_lengkap) {
+    return user.value.nama_lengkap
+  }
   const namePart = user.value.email.split('@')[0]
   return namePart.charAt(0).toUpperCase() + namePart.slice(1)
 })
