@@ -42,7 +42,7 @@ api.interceptors.response.use(
 
     // 2. Logika Silent Refresh (hanya untuk selain /login)
     if (error.response && error.response.status === 401 && !originalRequest._retry) {
-      originalRequest._retry = true 
+      originalRequest._retry = true
 
       try {
         // Jika error terjadi saat memanggil /refresh itu sendiri, hentikan!
@@ -58,7 +58,6 @@ api.interceptors.response.use(
 
         originalRequest.headers.Authorization = `Bearer ${access_token}`
         return api(originalRequest)
-
       } catch (refreshError) {
         // Bersihkan jika refresh gagal total
         sessionStorage.clear()

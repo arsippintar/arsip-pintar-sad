@@ -53,10 +53,14 @@ class KonfirmasiDokumen(BaseModel):
 class DokumenOut(BaseModel):
     id: UUID
     nama_file_asli: str
+    nama_file_sistem: Optional[str] = None   # ← TAMBAH
     status: str
     ukuran_byte: int
     waktu_upload: datetime
     id_label_final: Optional[int]
+    hasil_klasifikasi: Optional[str] = None
+    confidence: Optional[float] = None
+    status_klasifikasi: Optional[str] = None
     
     class Config:
         from_attributes = True
@@ -69,7 +73,11 @@ class ForgotPasswordRequest(BaseModel):
 class ResetPasswordRequest(BaseModel):
     token: str
     new_password: str = Field(..., min_length=8)
-
+# schemas.py
+class KonfirmasiPayload(BaseModel):
+    nama_file_asli: Optional[str] = None
+    status_klasifikasi: Optional[str] = None
+    tags: List[str] = []
 
 # --------------------------------------
 

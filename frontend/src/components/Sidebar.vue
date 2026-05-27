@@ -9,8 +9,11 @@ const route = useRoute()
 const router = useRouter() // Tambahkan router untuk redirect ke /login
 const isCollapsed = ref(false)
 
-
-const { data: user, isLoading, isError } = useQuery({
+const {
+  data: user,
+  isLoading,
+  isError,
+} = useQuery({
   queryKey: ['user-me'],
   queryFn: async () => {
     const response = await api.get('/users/me')
@@ -75,7 +78,7 @@ const confirmLogout = async () => {
   try {
     await api.post('/logout')
   } catch (error) {
-    console.error("Logout backend gagal, bersihkan sesi lokal", error)
+    console.error('Logout backend gagal, bersihkan sesi lokal', error)
   } finally {
     showLogoutModal.value = false
     localStorage.removeItem('access_token')

@@ -33,6 +33,7 @@ class User(Base):
     # Relasi
     dokumen: Mapped[List["Dokumen"]] = relationship("Dokumen", back_populates="uploader")
     tags: Mapped[List["Tag"]] = relationship("Tag", back_populates="pembuat")
+    # ✅ metadata_ai DIHAPUS — tidak ada FK dari metadata_ocr_ai ke users
 
 
 class Label(Base):
@@ -66,6 +67,14 @@ class Dokumen(Base):
     is_deleted: Mapped[bool] = mapped_column(Boolean, default=False)
     waktu_hapus: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
 
+    #klasifikasi
+    
+    status_klasifikasi: Mapped[str | None] = mapped_column(
+        String(50),
+        nullable=True,
+        default="pending"
+    )
+
     # Relasi
     uploader: Mapped["User"] = relationship("User", back_populates="dokumen")
     label_final: Mapped["Label"] = relationship("Label", back_populates="dokumen_final")
@@ -77,29 +86,49 @@ class Dokumen(Base):
     )
     tags: Mapped[List["Tag"]] = relationship("Tag", secondary=dokumen_tags, back_populates="dokumen")
 
-
 class MetadataOCRAI(Base):
+
     __tablename__ = "metadata_ocr_ai"
 
-    # Primary Key sekaligus Foreign Key ke Dokumen (One-to-One)
-    id_dokumen: Mapped[uuid.UUID] = mapped_column(ForeignKey("dokumen.id", ondelete="CASCADE"), primary_key=True)
-    id_label_prediksi: Mapped[Optional[int]] = mapped_column(ForeignKey("labels.id_label"), nullable=True)
-    
-    teks_ocr_raw: Mapped[Optional[str]] = mapped_column(Text)
-    # Gunakan TSVECTOR untuk pencarian teks penuh (Full Text Search) PostgreSQL
-    teks_tsvector: Mapped[Optional[any]] = mapped_column(TSVECTOR)
-    
-    hasil_akurasi: Mapped[float] = mapped_column(Float, default=0.0)
-    is_manually_labeled: Mapped[bool] = mapped_column(Boolean, default=False)
-
-    # Index GIN untuk pencarian efisien pada tsvector
-    __table_args__ = (
-        Index("idx_teks_tsvector", "teks_tsvector", postgresql_using="gin"),
+    id_dokumen: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("dokumen.id"),
+        primary_key=True
     )
 
-    # Relasi
-    dokumen: Mapped["Dokumen"] = relationship("Dokumen", back_populates="metadata_ai")
-    label_prediksi: Mapped["Label"] = relationship("Label", back_populates="prediksi_ai")
+    id_label_prediksi: Mapped[int | None] = mapped_column(
+        ForeignKey("labels.id_label"),
+        nullable=True
+    )
+
+    teks_ocr_raw: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True
+    )
+
+    teks_tsvector: Mapped[str | None] = mapped_column(TSVECTOR, nullable=True)
+
+    hasil_akurasi: Mapped[float | None] = mapped_column(
+        Float,
+        nullable=True
+    )
+
+    is_manually_labeled: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False
+    )
+
+    # RELATIONSHIP
+    dokumen: Mapped["Dokumen"] = relationship(
+        "Dokumen",
+        back_populates="metadata_ai"
+    )
+
+    label_prediksi: Mapped["Label"] = relationship(
+    "Label",
+    back_populates="prediksi_ai"  # ✅ cocok dengan nama di class Label
+    )
+
 
 
 class Tag(Base):
@@ -112,3 +141,29 @@ class Tag(Base):
     # Relasi
     pembuat: Mapped["User"] = relationship("User", back_populates="tags")
     dokumen: Mapped[List["Dokumen"]] = relationship("Dokumen", secondary=dokumen_tags, back_populates="tags")
+
+
+
+
+# class MetadataOCRAI(Base):
+#     __tablename__ = "metadata_ocr_ai"
+
+#     # Primary Key sekaligus Foreign Key ke Dokumen (One-to-One)
+#     id_dokumen: Mapped[uuid.UUID] = mapped_column(ForeignKey("dokumen.id", ondelete="CASCADE"), primary_key=True)
+#     id_label_prediksi: Mapped[Optional[int]] = mapped_column(ForeignKey("labels.id_label"), nullable=True)
+    
+#     teks_ocr_raw: Mapped[Optional[str]] = mapped_column(Text)
+#     # Gunakan TSVECTOR untuk pencarian teks penuh (Full Text Search) PostgreSQL
+#     teks_tsvector: Mapped[Optional[any]] = mapped_column(TSVECTOR)
+    
+#     hasil_akurasi: Mapped[float] = mapped_column(Float, default=0.0)
+#     is_manually_labeled: Mapped[bool] = mapped_column(Boolean, default=False)
+
+#     # Index GIN untuk pencarian efisien pada tsvector
+#     __table_args__ = (
+#         Index("idx_teks_tsvector", "teks_tsvector", postgresql_using="gin"),
+#     )
+
+#     # Relasi
+#     dokumen: Mapped["Dokumen"] = relationship("Dokumen", back_populates="metadata_ai")
+#     label_prediksi: Mapped["Label"] = relationship("Label", back_populates="prediksi_ai")

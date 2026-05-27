@@ -1,3 +1,15 @@
+# Database lokal (mengatasi error permission denied Anda)
+data/postgres/
+backend/ml_training/Dataset/
+backend/ml_training/Dataset
+backend/ml_training/
+backend/ml_model/model.onnx
+backend/ml_model/model.onnx.data
+backend/ml_model/tokenizer/model.safetensors
+backend/ml_model/tokenizer/training_args.bin
+
+# Mengabaikan seluruh folder training kemarin
+backend/ml_training/
 node_modules/ 
 __pycache__/ 
 *.py[cod]
@@ -6,3 +18,6 @@ venv/
 env/
 .env 
 *.joblib 
+*.onnx
+*.onnx.data
+*.safetensors

@@ -17,18 +17,18 @@ app.use(VueQueryPlugin)
 
 window.addEventListener('storage', (event) => {
   // Kita hanya peduli jika kunci yang berubah adalah 'access_token'
-  if (event.key !== 'access_token') return;
+  if (event.key !== 'access_token') return
 
-  const newToken = event.newValue;
+  const newToken = event.newValue
 
   if (newToken === null) {
     // SKENARIO 1: Logout (Tab lain menghapus token)
-    console.warn('Sesi dihapus oleh tab lain. Mengarahkan ke Login...');
-    router.push('/login');
+    console.warn('Sesi dihapus oleh tab lain. Mengarahkan ke Login...')
+    router.push('/login')
   } else {
     // SKENARIO 2: Refresh (Tab lain memperbarui token)
-    console.log('Token baru dideteksi dari tab sebelah. Sesi disinkronkan.');
+    console.log('Token baru dideteksi dari tab sebelah. Sesi disinkronkan.')
   }
-});
+})
 
 app.mount('#app')
