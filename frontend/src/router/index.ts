@@ -42,12 +42,12 @@ const router = createRouter({
       component: DashboardView,
       meta: { isPublic: false },
     },
-    {
-      path: '/users',
-      name: 'user-management',
-      component: UserManagementView,
-      meta: { isPublic: false },
-    },
+    // {
+    //   path: '/users',
+    //   name: 'user-management',
+    //   component: UserManagementView,
+    //   meta: { isPublic: false },
+    // },
     {
       path: '/classify',
       name: 'classify',

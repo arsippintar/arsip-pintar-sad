@@ -711,6 +711,47 @@ def proses_klasifikasi_dokumen(dokumen_id: str):
 
         db.close()
 
+@app.get("/dashboard/recent-documents")
+async def get_recent_documents(
+    limit: int = 5,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    dokumen_list = (
+        db.query(Dokumen)
+        .options(
+            joinedload(Dokumen.metadata_ai).joinedload(MetadataOCRAI.label_prediksi)
+        )
+        .filter(
+            Dokumen.id_user == current_user.id,
+            Dokumen.is_deleted == False
+        )
+        .order_by(Dokumen.waktu_upload.desc())
+        .limit(limit)
+        .all()
+    )
+
+    return [
+        {
+            "id": str(d.id),
+            "nama_file_asli": d.nama_file_asli,
+            "nama_file_sistem": d.nama_file_sistem,
+            "status": d.status,
+            "status_klasifikasi": d.status_klasifikasi,
+            "waktu_upload": d.waktu_upload,
+            "hasil_klasifikasi": (
+                d.metadata_ai.label_prediksi.nama_label
+                if d.metadata_ai and d.metadata_ai.label_prediksi
+                else None
+            ),
+            "confidence": (
+                d.metadata_ai.hasil_akurasi
+                if d.metadata_ai else None
+            ),
+        }
+        for d in dokumen_list
+    ]
+
 
 # main.py — tambahkan endpoint ini
 # @app.get("/dokumen/", response_model=List[DokumenOut])
@@ -806,13 +847,14 @@ async def get_daftar_dokumen(
         for d in dokumen_list
     ]
 
-# main.py — tambahkan endpoint ini
+from sqlalchemy import func
+
 @app.get("/dashboard/stats")
 async def get_dashboard_stats(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    total_dokumen = (
+    total_documents = (
         db.query(func.count(Dokumen.id))
         .filter(
             Dokumen.id_user == current_user.id,
@@ -821,35 +863,76 @@ async def get_dashboard_stats(
         .scalar()
     )
 
-    terklasifikasi = (
+    pending_classification = (
         db.query(func.count(Dokumen.id))
         .filter(
             Dokumen.id_user == current_user.id,
             Dokumen.is_deleted == False,
-            Dokumen.status_klasifikasi == "classified"
+            Dokumen.status_klasifikasi.in_(["classified", None, ""])
         )
         .scalar()
     )
 
-    perlu_tinjauan = (
-        db.query(func.count(Dokumen.id))
-        .filter(
-            Dokumen.id_user == current_user.id,
-            Dokumen.is_deleted == False,
-            Dokumen.status_klasifikasi == "needs_review"
-        )
-        .scalar()
+    storage_used_bytes = current_user.penyimpanan_terpakai_byte or 0
+
+    storage_used_formatted = (
+        f"{storage_used_bytes / 1024 / 1024:.2f} MB"
     )
 
     return {
-        "total_dokumen": total_dokumen,
-        "terklasifikasi": terklasifikasi,
-        "perlu_tinjauan": perlu_tinjauan,
-        "penyimpanan_terpakai_byte": current_user.penyimpanan_terpakai_byte,
-        "kuota_penyimpanan_byte": current_user.kuota_penyimpanan_byte,
+        "total_documents": total_documents,
+        "pending_classification": pending_classification,
+        "storage_used_bytes": storage_used_bytes,
+        "storage_used_formatted": storage_used_formatted,
     }
 
+@app.get("/dokumen/search")
+async def search_dokumen(
+    q: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    hasil = (
+        db.query(Dokumen)
+        .options(
+            joinedload(Dokumen.metadata_ai).joinedload(MetadataOCRAI.label_prediksi)
+        )
+        .filter(
+            Dokumen.id_user == current_user.id,
+            Dokumen.is_deleted == False,
+            or_(
+                Dokumen.nama_file_asli.ilike(f"%{q}%"),
+                Dokumen.nama_file_sistem.ilike(f"%{q}%"),
+                Dokumen.tags.any(Tag.nama_tag.ilike(f"%{q}%")),
+                MetadataOCRAI.teks_ocr_raw.ilike(f"%{q}%")
+            )
+        )
+        .outerjoin(MetadataOCRAI)
+        .order_by(Dokumen.waktu_upload.desc())
+        .all()
+    )
 
+    return [
+        {
+            "id": str(d.id),
+            "nama_file_asli": d.nama_file_asli,
+            "nama_file_sistem": d.nama_file_sistem,
+            "status": d.status,
+            "status_klasifikasi": d.status_klasifikasi,
+            "waktu_upload": d.waktu_upload,
+            "id_label_final": d.id_label_final,
+            "hasil_klasifikasi": (
+                d.metadata_ai.label_prediksi.nama_label
+                if d.metadata_ai and d.metadata_ai.label_prediksi
+                else None
+            ),
+            "confidence": (
+                d.metadata_ai.hasil_akurasi
+                if d.metadata_ai else None
+            ),
+        }
+        for d in hasil
+    ]
 # main.py — tambahkan semua ini
 
 # ================== GET DOKUMEN DENGAN FILTER STATUS ==================
@@ -903,6 +986,7 @@ async def get_detail_dokumen(
 
 
 # ================== KONFIRMASI DOKUMEN ==================
+# ================== KONFIRMASI DOKUMEN ==================
 @app.put("/dokumen/{id_dokumen}/konfirmasi")
 async def konfirmasi_dokumen(
     id_dokumen: uuid.UUID,
@@ -910,6 +994,7 @@ async def konfirmasi_dokumen(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
+
     dokumen = db.query(Dokumen).filter(
         Dokumen.id == id_dokumen,
         Dokumen.id_user == current_user.id
@@ -918,28 +1003,62 @@ async def konfirmasi_dokumen(
     if not dokumen:
         raise HTTPException(status_code=404, detail="Dokumen tidak ditemukan")
 
-    # Update nama file jika diedit user
+    # ================== AMBIL LABEL PREDIKSI (FALLBACK) ==================
+    predicted_label = None
+    if dokumen.metadata_ai:
+        predicted_label = dokumen.metadata_ai.id_label_prediksi
+
+    # ================== LABEL FINAL ==================
+    # PRIORITAS:
+    # 1. dari frontend
+    # 2. fallback dari AI prediction
+    dokumen.id_label_final = payload.id_label_final or predicted_label
+
+    # ================== NAMA FILE ==================
     if payload.nama_file_asli:
         dokumen.nama_file_asli = payload.nama_file_asli
 
-    # Update status jadi confirmed
+    # ================== STATUS ==================
     dokumen.status_klasifikasi = "confirmed"
 
-    # Simpan tags
+    # ================== TAGS (SYNC FULL) ==================
+    dokumen.tags.clear()
+
     for nama_tag in payload.tags:
         tag = db.query(Tag).filter(
             Tag.nama_tag == nama_tag,
             Tag.id_user == current_user.id
         ).first()
+
         if not tag:
             tag = Tag(nama_tag=nama_tag, id_user=current_user.id)
             db.add(tag)
             db.flush()
-        if tag not in dokumen.tags:
-            dokumen.tags.append(tag)
+
+        dokumen.tags.append(tag)
 
     db.commit()
-    return {"message": "Dokumen berhasil dikonfirmasi", "id": str(dokumen.id)}
+    db.refresh(dokumen)
+
+    # ================== DEBUG ==================
+    print("PAYLOAD:", payload.dict())
+    print("PREDICTED LABEL:", predicted_label)
+    print("FINAL LABEL:", dokumen.id_label_final)
+
+    # ================== RESPONSE ==================
+    return {
+        "message": "Dokumen berhasil dikonfirmasi",
+        "id_label_final": dokumen.id_label_final
+    }
+
+@app.route('/dokumen/view/<int:id>')
+def view_pdf(id):
+    file = get_file_from_db(id)  # ambil path file
+
+    return send_file(
+        file.path,
+        mimetype='application/pdf'
+    )
 # ----------------------------------------------------------------- LAMA ----------------------------------------------------------------- 
 # from fastapi import FastAPI, UploadFile, File, HTTPException, Depends, status
 # from sqlalchemy import create_engine, text
@@ -1248,39 +1367,115 @@ async def konfirmasi_dokumen(
 #     }
 
 # # 3. DOWNLOAD FILE DARI MINIO
-# from fastapi.responses import StreamingResponse
+from fastapi.responses import StreamingResponse
 
-# @app.get("/download/{dokumen_id}")
-# def download_dokumen(
-#     dokumen_id: str, 
-#     db: Session = Depends(get_db),
-#     current_user: User = Depends(get_current_user) # Kunci API: Wajib Login
-# ):
-#     # 1. Validasi kepemilikan dan status hapus
-#     dokumen = db.query(Dokumen).filter(
-#         Dokumen.id == dokumen_id,
-#         Dokumen.uploader_id == current_user.id, # Hanya pemilik yang bisa download
-#         Dokumen.is_deleted == False
-#     ).first()
-    
-#     if not dokumen:
-#         raise HTTPException(
-#             status_code=404, 
-#             detail="Dokumen tidak ditemukan atau Anda tidak memiliki izin akses"
-#         )
-    
-#     # 2. Ambil stream file dari MinIO
-#     try:
-#         file_stream = minio_client.get_object(BUCKET_NAME, dokumen.minio_object_name)
-        
-#         return StreamingResponse(
-#             file_stream, 
-#             media_type=dokumen.tipe_file,
-#             headers={"Content-Disposition": f'attachment; filename="{dokumen.nama_file_asli}"'}
-#         )
-#     except Exception as e:
-#         raise HTTPException(status_code=500, detail=f"Gagal mengambil file dari server storage: {e}")
-    
+@app.get("/download/{dokumen_id}")
+def download_dokumen(
+    dokumen_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    dokumen = db.query(Dokumen).filter(
+        Dokumen.id == dokumen_id,
+        Dokumen.id_user == current_user.id,
+        Dokumen.is_deleted == False
+    ).first()
+
+    if not dokumen:
+        raise HTTPException(status_code=404, detail="Dokumen tidak ditemukan")
+
+    if not dokumen.path_minio:
+        raise HTTPException(status_code=400, detail="File tidak punya path MinIO")
+
+    try:
+        file_stream = minio_client.get_object(
+            "arsip-dokumen",
+            dokumen.path_minio
+        )
+
+        def iterfile():
+            for chunk in file_stream.stream(32 * 1024):
+                yield chunk
+            file_stream.close()
+            file_stream.release_conn()
+
+        return StreamingResponse(
+            iterfile(),
+            media_type=dokumen.tipe_file or "application/octet-stream",
+            headers={
+                "Content-Disposition": f'attachment; filename="{dokumen.nama_file_asli}"'
+            }
+        )
+
+    except Exception as e:
+        print("MINIO ERROR:", e)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.delete("/dokumen/{id_dokumen}")
+async def delete_dokumen(
+    id_dokumen: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    dokumen = db.query(Dokumen).filter(
+        Dokumen.id == id_dokumen,
+        Dokumen.id_user == current_user.id
+    ).first()
+
+    if not dokumen:
+        raise HTTPException(status_code=404, detail="Dokumen tidak ditemukan")
+
+    # =========================
+    # HAPUS FILE DI MINIO
+    # =========================
+    try:
+        minio_client.remove_object(
+            "arsip-dokumen",
+            dokumen.path_minio  # ini nama file di minio (BUKAN nama asli)
+        )
+    except Exception as e:
+        print("MinIO delete error:", e)
+
+    # =========================
+    # HAPUS DB
+    # =========================
+    db.delete(dokumen)
+    db.commit()
+
+    return {"message": "Dokumen berhasil dihapus"}
+
+
+from fastapi import Request
+
+from fastapi import Request
+
+@app.put("/dokumen/{id}")
+async def update_dokumen(
+    id: uuid.UUID,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    data = await request.json()
+
+    print("🔥 UPDATE HIT")
+
+    dokumen = db.query(Dokumen).filter(
+        Dokumen.id == id,
+        Dokumen.id_user == current_user.id
+    ).first()
+
+    if not dokumen:
+        raise HTTPException(status_code=404, detail="Not found")
+
+    dokumen.nama_file_asli = data.get("nama_file_asli")
+    dokumen.id_label_final = data.get("id_label_final")
+
+    db.commit()
+    db.refresh(dokumen)
+
+    return {"message": "success"}
 # # ==========================================
 # # ENDPOINT LUPA PASSWORD & RESET
 # # ==========================================

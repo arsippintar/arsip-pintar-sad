@@ -724,6 +724,7 @@ const fetchFileDetail = async (id: string) => {
     selectedFile.originalName = res.data.nama_file_asli
     selectedFile.name = res.data.nama_file_sistem || res.data.nama_file_asli
     selectedFile.title = res.data.nama_file_sistem || res.data.nama_file_asli
+    selectedFile.id_label_prediksi = res.data.metadata_ai?.id_label_prediksi
 
     // AMANKAN UNDEFINED: Gunakan fallback jika backend belum mengirim minio_object_name
     const minioName = res.data.minio_object_name || res.data.nama_file_sistem || res.data.id
@@ -811,11 +812,10 @@ const confirmClassification = async () => {
 
   isConfirming.value = true
   try {
-    await api.put(`/dokumen/${selectedFile.id}/konfirmasi`, {
-      // KEMBALIKAN KE nama_file_asli AGAR COCOK DENGAN PYDANTIC BACKEND ANDA
+      await api.put(`/dokumen/${selectedFile.id}/konfirmasi`, {
       nama_file_asli: selectedFile.title,
-      status_klasifikasi: 'Terkonfirmasi (Confirmed)',
       tags: selectedFile.tags,
+      id_label_final: selectedFile.id_label_prediksi
     })
 
     removeFromFileList(selectedFile.id)

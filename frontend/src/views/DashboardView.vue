@@ -15,20 +15,45 @@ interface UserProfile {
 }
 
 const currentUser = ref<UserProfile>({
-  full_name: localStorage.getItem('user_name') || 'Admin User',
-  email: localStorage.getItem('user_email') || 'Loading...',
+  full_name: 'User',
+  email: '',
   role: 'user',
 })
 
 const fetchUserProfile = async () => {
   try {
     const response = await api.get('/users/me')
-    currentUser.value = response.data
-    localStorage.setItem('user_name', response.data.full_name)
+
+    const email = response.data.email || ''
+
+    const namePart = email.split('@')[0]
+
+    currentUser.value = {
+      ...response.data,
+      full_name:
+        namePart.charAt(0).toUpperCase() + namePart.slice(1),
+    }
   } catch (error) {
     console.error('Gagal mengambil data profil:', error)
   }
 }
+
+const labelFinalMap: Record<number, string> = {
+  1: 'KHS',
+  2: 'KRS',
+  3: 'Sertifikat',
+  4: 'Transkrip',
+}
+
+const selectedLabel = ref<number | null>(null)
+const showFilter = ref(false)
+const filteredFiles = computed(() => {
+  if (!selectedLabel.value) return recentFiles.value
+
+  return recentFiles.value.filter(f =>
+    Number(f.id_label_final) === Number(selectedLabel.value)
+  )
+})
 
 // ==========================================
 // 2. STATE & LOGIKA DASHBOARD STATS
@@ -65,25 +90,36 @@ const searchQuery = ref<string>('')
 const isUploading = ref<boolean>(false)
 const fileInputRef = ref<HTMLInputElement | null>(null)
 
+
 // Pagination State
 const currentPage = ref<number>(1)
 const itemsPerPage = ref<number>(10)
 const totalDocumentsData = ref<number>(0)
 const recentFiles = ref<any[]>([])
 
-const fetchDocuments = async () => {
+
+    const fetchDocuments = async () => {
   try {
     const skip = (currentPage.value - 1) * itemsPerPage.value
-    const response = await api.get('/dokumen/', {
-      params: {
-        skip: skip,
-        limit: itemsPerPage.value,
-        query: searchQuery.value || undefined,
-      },
-    })
 
-    totalDocumentsData.value = response.data.total_data
-    recentFiles.value = response.data.data.map((doc: any) => {
+    const endpoint = searchQuery.value
+    ? '/dokumen/search'
+    : '/dokumen/'
+
+    const response = await api.get(endpoint, {
+      params: searchQuery.value
+        ? {
+            q: searchQuery.value,
+          }
+        : {
+            skip: skip,
+            limit: itemsPerPage.value,
+          },
+    })
+    console.log(response.data)
+
+    totalDocumentsData.value = response.data.length
+    recentFiles.value = response.data.map((doc: any) => {
       const fileName = doc.nama_file_asli || ''
       const ext = fileName.split('.').pop()?.toLowerCase() || ''
 
@@ -97,29 +133,40 @@ const fetchDocuments = async () => {
         iconColor = 'bg-purple-50 text-purple-600'
       }
 
-      return {
-        id: doc.id,
-        name: fileName,
-        size: doc.ukuran_byte ? `${(doc.ukuran_byte / 1024 / 1024).toFixed(2)} MB` : '0 MB',
-        type: ext.toUpperCase(),
-        uploader: doc.uploader?.full_name || 'System',
-        uploaderInitials: (doc.uploader?.full_name || 'S').substring(0, 2).toUpperCase(),
-        uploaderColor: 'bg-indigo-100 text-indigo-600',
-        date: new Date(doc.waktu_upload).toLocaleDateString('en-GB'),
-        status: doc.status_klasifikasi === 'sukses' ? 'Verified' : 'Pending Review',
-        icon: iconName,
-        iconColorClass: iconColor,
-      }
+          return {
+      id: doc.id,
+      name: doc.nama_file_asli || '-',
+      size: doc.ukuran_byte
+        ? `${(doc.ukuran_byte / 1024 / 1024).toFixed(2)} MB`
+        : 'Unknown',
+      type: ext ? ext.toUpperCase() : '-',
+
+
+      date: doc.waktu_upload
+        ? new Date(doc.waktu_upload).toLocaleDateString('en-GB')
+        : '-',
+
+      status:
+        doc.status_klasifikasi === 'confirmed'
+          ? 'Verified'
+          : 'Pending Review',
+      
+      id_label_final: doc.id_label_final, // WAJIB ADA
+      label_final: labelFinalMap[doc.id_label_final] || '-',
+      icon: iconName,
+      iconColorClass: iconColor,
+    }
     })
+    console.log(recentFiles.value)
   } catch (error) {
     console.error('Gagal mengambil data dokumen:', error)
   }
 }
 
 // Watcher untuk Search
-watch(searchQuery, () => {
+watch(searchQuery, async () => {
   currentPage.value = 1
-  fetchDocuments()
+  await fetchDocuments()
 })
 
 const nextPage = () => {
@@ -218,6 +265,27 @@ const downloadDocument = async (id: string | number, filename: string) => {
   }
 }
 
+const deleteDocument = async (id: string | number) => {
+  if (!confirm('Yakin mau hapus dokumen ini permanen?')) return
+
+  try {
+    await api.delete(`/dokumen/${id}`)
+
+    // hapus dari UI tabel
+    recentFiles.value = recentFiles.value.filter(f => f.id !== id)
+
+    // optional: refresh stats biar update
+    await fetchDocuments()
+    await fetchDashboardStats()
+
+    activeDropdown.value = null
+  } catch (error) {
+    console.error('Gagal hapus dokumen:', error)
+    alert('Gagal menghapus dokumen')
+  }
+}
+
+
 onMounted(() => {
   fetchUserProfile()
   fetchDashboardStats()
@@ -233,7 +301,6 @@ onMounted(() => {
 
     <main class="flex-1 flex flex-col h-screen overflow-y-auto custom-scrollbar">
       <Header :full-name="currentUser.full_name" v-model="searchQuery" />
-
       <div class="p-8 space-y-8 max-w-[1600px] mx-auto w-full">
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
           <div
@@ -338,10 +405,51 @@ onMounted(() => {
             </h3>
             <div class="flex gap-3">
               <button
+                @click="showFilter = !showFilter"
                 class="flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 transition-colors"
               >
-                <span class="material-symbols-outlined text-[18px]">filter_list</span> Filter
+                <span class="material-symbols-outlined text-[18px]">filter_list</span>
+                Filter
               </button>
+              
+              <div v-if="showFilter" class="absolute mt-2 bg-white dark:bg-slate-900 border rounded-lg shadow-md p-2 z-50">
+  
+                <button
+                  class="block w-full text-left px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded"
+                  @click="selectedLabel = null; showFilter = false"
+                >
+                  All
+                </button>
+
+                <button
+                  class="block w-full text-left px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded"
+                  @click="selectedLabel = 1; showFilter = false"
+                >
+                  KHS
+                </button>
+
+                <button
+                  class="block w-full text-left px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded"
+                  @click="selectedLabel = 2; showFilter = false"
+                >
+                  KRS
+                </button>
+
+                <button
+                  class="block w-full text-left px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded"
+                  @click="selectedLabel = 3; showFilter = false"
+                >
+                  Sertifikat
+                </button>
+
+                <button
+                  class="block w-full text-left px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded"
+                  @click="selectedLabel = 4; showFilter = false"
+                >
+                  Transkrip
+                </button>
+
+              </div>
 
               <input
                 type="file"
@@ -375,9 +483,9 @@ onMounted(() => {
                   <tr>
                     <th class="px-6 py-4 font-medium">File Name</th>
                     <th class="px-6 py-4 font-medium w-32">Type</th>
-                    <th class="px-6 py-4 font-medium">Uploaded By</th>
                     <th class="px-6 py-4 font-medium">Date</th>
-                    <th class="px-6 py-4 font-medium">Classification</th>
+                    <th class="px-6 py-4 font-medium">Status</th>
+                    <th class="px-6 py-4 font-medium">Label</th>
                     <th class="px-6 py-4 font-medium w-20 text-right">Action</th>
                   </tr>
                 </thead>
@@ -389,7 +497,7 @@ onMounted(() => {
                   </tr>
 
                   <tr
-                    v-for="file in recentFiles"
+                    v-for="file in filteredFiles"
                     :key="file.id"
                     class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group"
                   >
@@ -405,19 +513,6 @@ onMounted(() => {
                       </div>
                     </td>
                     <td class="px-6 py-4 text-slate-600 dark:text-slate-400">{{ file.type }}</td>
-                    <td class="px-6 py-4 text-slate-600 dark:text-slate-400">
-                      <div class="flex items-center gap-2">
-                        <div
-                          :class="[
-                            'size-6 rounded-full flex items-center justify-center text-xs font-bold',
-                            file.uploaderColor,
-                          ]"
-                        >
-                          {{ file.uploaderInitials }}
-                        </div>
-                        <span>{{ file.uploader }}</span>
-                      </div>
-                    </td>
                     <td class="px-6 py-4 text-slate-600 dark:text-slate-400">{{ file.date }}</td>
                     <td class="px-6 py-4">
                       <span
@@ -435,6 +530,13 @@ onMounted(() => {
                           class="size-1.5 rounded-full bg-yellow-600 dark:bg-yellow-400 animate-pulse"
                         ></span>
                         Pending Review
+                      </span>
+                    </td>
+                    <td class="px-6 py-4">
+                      <span
+                        class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                      >
+                        {{ file.label_final }}
                       </span>
                     </td>
                     <td class="px-6 py-4 text-right relative">
@@ -463,16 +565,17 @@ onMounted(() => {
                           Download
                         </button>
 
-                        <button
+                        <!-- <button
                           class="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
                         >
                           <span class="material-symbols-outlined text-[18px]">edit</span>
                           Edit Metadata
-                        </button>
+                        </button> -->
 
                         <div class="border-t border-slate-100 dark:border-slate-700 my-1"></div>
 
                         <button
+                          @click="deleteDocument(file.id)"
                           class="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
                         >
                           <span class="material-symbols-outlined text-[18px]">delete</span>
