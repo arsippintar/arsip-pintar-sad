@@ -78,6 +78,7 @@ class KonfirmasiPayload(BaseModel):
     nama_file_asli: Optional[str] = None
     status_klasifikasi: Optional[str] = None
     tags: List[str] = []
+    id_label_final: Optional[int] = None  
 
 # --------------------------------------
 

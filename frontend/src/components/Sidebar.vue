@@ -174,7 +174,7 @@ const confirmLogout = async () => {
         </div>
       </RouterLink>
 
-      <RouterLink
+      <!-- <RouterLink
         to="/users"
         :class="[
           'flex items-center gap-3 px-4 py-3 rounded-lg transition-colors relative group',
@@ -193,7 +193,7 @@ const confirmLogout = async () => {
         >
           User Management
         </div>
-      </RouterLink>
+      </RouterLink> -->
 
       <RouterLink
         to="/classify"
@@ -239,7 +239,7 @@ const confirmLogout = async () => {
 
       <div class="my-2 border-t border-slate-800"></div>
 
-      <RouterLink
+      <!-- <RouterLink
         to="/settings"
         :class="[
           'flex items-center gap-3 px-4 py-3 rounded-lg transition-colors relative group',
@@ -256,7 +256,7 @@ const confirmLogout = async () => {
         >
           Settings
         </div>
-      </RouterLink>
+      </RouterLink> -->
     </nav>
 
     <div class="p-4 border-t border-slate-800">

@@ -7,81 +7,238 @@ import api from '../api' // Pastikan import axios interceptor
 // ==========================================
 // 1. STATE & DATA
 // ==========================================
+const fullName = ref(localStorage.getItem('full_name') || 'User')
 const searchQuery = ref('')
 const viewMode = ref<'grid' | 'list'>('list')
 
 // Sesuaikan dengan Tahap 6 SRS (Metode PARA)
 const tabs = [
   'Semua Dokumen',
-  'Semester Aktif',
-  'Target Kelulusan',
-  'Pedoman Kampus',
-  'Riwayat Semester Lalu',
+  'KHS',
+  'KRS',
+  'Sertifikat',
+  'Transkrip',
 ]
 const activeTab = ref('Semua Dokumen')
 
 // State kosong untuk diisi dari Backend
 const documents = ref<any[]>([])
 
+const labelFinalMap: Record<number, string> = {
+  1: 'KHS',
+  2: 'KRS',
+  3: 'Sertifikat',
+  4: 'Transkrip',
+}
+const tabMap: Record<string, number | null> = {
+  'Semua Dokumen': null,
+  'KHS': 1,
+  'KRS': 2,
+  'Sertifikat': 3,
+  'Transkrip': 4,
+}
+const filteredDocuments = computed(() => {
+  const labelId = tabMap[activeTab.value]
+
+  let docs =
+    labelId === null
+      ? documents.value
+      : documents.value.filter((doc) => doc.id_label_final === labelId)
+
+  // SEARCH FIX
+  if (searchQuery.value.trim()) {
+    const q = searchQuery.value.toLowerCase()
+
+    docs = docs.filter((doc) => {
+      return (
+        doc.name?.toLowerCase().includes(q) ||
+        doc.type?.toLowerCase().includes(q) ||
+        doc.label_final?.toLowerCase().includes(q)
+      )
+    })
+  }
+
+  return docs
+})
+
+
+const activeDropdown = ref<string | number | null>(null)
+const toggleDropdown = (id: string | number) => {
+  activeDropdown.value = activeDropdown.value === id ? null : id
+}
+
+const downloadDocument = async (id: string | number, filename: string) => {
+  try {
+    const response = await api.get(`/download/${id}`, {
+      responseType: 'blob',
+    })
+
+    const url = window.URL.createObjectURL(new Blob([response.data]))
+    const link = document.createElement('a')
+    link.href = url
+    link.setAttribute('download', filename)
+
+    document.body.appendChild(link)
+    link.click()
+
+    link.remove()
+    window.URL.revokeObjectURL(url)
+  } catch (error) {
+    console.error('Gagal download:', error)
+    alert('Gagal download file')
+  }
+}
+
+const deleteDocument = async (id: string | number) => {
+  if (!confirm('Yakin mau hapus file ini?')) return
+
+  try {
+    await api.delete(`/dokumen/${id}`)
+
+    // hapus dari UI tanpa refresh
+    documents.value = documents.value.filter(doc => doc.id !== id)
+  } catch (error) {
+    console.error('Gagal hapus:', error)
+    alert('Gagal menghapus file')
+  }
+}
+const viewDocument = async (id: string | number) => {
+  try {
+    const response = await api.get(`/download/${id}`, {
+      responseType: 'blob',
+    })
+
+    const fileURL = window.URL.createObjectURL(
+      new Blob([response.data], { type: 'application/pdf' })
+    )
+
+    window.open(fileURL, '_blank')
+  } catch (error) {
+    console.error(error)
+    alert('Gagal membuka file')
+  }
+}
+
+interface UserProfile {
+  full_name: string
+  email: string
+}
+
+const currentUser = ref<UserProfile>({
+  full_name: 'User',
+  email: '',
+})
+
+const fetchUserProfile = async () => {
+  try {
+    const response = await api.get('/users/me')
+
+    const email = response.data.email || ''
+    const namePart = email.split('@')[0]
+
+    currentUser.value = {
+      ...response.data,
+      full_name: namePart.charAt(0).toUpperCase() + namePart.slice(1),
+    }
+  } catch (error) {
+    console.error('Gagal ambil user:', error)
+  }
+}
+
+const showEditModal = ref(false)
+
+const editForm = ref({
+  id: null as string | number | null,
+  name: '',
+  label_final: 1,
+})
+
+const openEditModal = (doc: any) => {
+  editForm.value = {
+    id: doc.id,
+    name: doc.name,
+    label_final: doc.id_label_final,
+  }
+
+  showEditModal.value = true
+}
+
+const updateDocument = async () => {
+  try {
+    const res = await api.put(`/dokumen/${editForm.value.id}`, {
+      nama_file_asli: editForm.value.name,
+      id_label_final: editForm.value.label_final,
+    })
+
+    // 🔥 NOTIF SUKSES
+    alert(res.data?.message || 'Dokumen berhasil diperbarui')
+
+    await fetchDocuments()
+    showEditModal.value = false
+
+  } catch (err: any) {
+    console.error(err)
+
+    // ❌ NOTIF ERROR
+    alert(err?.response?.data?.detail || 'Gagal update dokumen')
+  }
+}
+
 // ==========================================
 // 2. LOGIKA PENARIKAN DATA (API)
 // ==========================================
 const fetchDocuments = async () => {
   try {
-    // Memetakan nama Tab UI ke parameter backend sesuai main.py
-    const tabMap: Record<string, string> = {
-      'Semester Aktif': 'projects',
-      'Target Kelulusan': 'areas',
-      'Pedoman Kampus': 'resources',
-      'Riwayat Semester Lalu': 'archives',
-    }
+    const res = await api.get('/dokumen/')
 
-    const tabParam = tabMap[activeTab.value] || ''
-    const url = tabParam ? `/dokumen/?tab=${tabParam}` : '/dokumen/'
-
-    const res = await api.get(url)
-
-    // Memetakan respon FastAPI ke format yang dipahami UI
     documents.value = res.data.map((doc: any) => {
-      // Ambil ekstensi dari nama file
-      const ext = doc.nama_file_asli.split('.').pop()?.toUpperCase() || 'FILE'
+      const ext = doc.nama_file_asli?.split('.').pop()?.toLowerCase() || ''
 
-      // Keamanan jika relasi belum ter-load sempurna
-      const metadata = doc.metadata_ai || {}
-      const kategoriNama = doc.kategori?.nama_kategori || 'Uncategorized'
+      let iconName = 'description'
+      let iconColor =
+        'bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400'
 
-      // Normalisasi status AI dari Backend ke UI Pill
-      let aiStatusUI = 'Processing'
-      const statusAsli = metadata.status_klasifikasi || ''
-      if (statusAsli.includes('Terklasifikasi') || statusAsli.includes('Confirmed'))
-        aiStatusUI = 'Verified'
-      else if (statusAsli.includes('Tinjauan')) aiStatusUI = 'Action Required'
-      else if (statusAsli.includes('Menunggu') || statusAsli.includes('Diproses'))
-        aiStatusUI = 'Processing'
-      else aiStatusUI = statusAsli || 'Processing'
+      if (ext === 'pdf') {
+        iconName = 'picture_as_pdf'
+        iconColor = 'bg-red-50 text-red-600'
+      } else if (['png', 'jpg', 'jpeg'].includes(ext)) {
+        iconName = 'image'
+        iconColor = 'bg-purple-50 text-purple-600'
+      }
 
       return {
         id: doc.id,
-        name: doc.nama_file_asli,
-        category: kategoriNama,
-        type: ext,
-        aiStatus: aiStatusUI,
-        confidence: metadata.confidence_score ? Math.round(metadata.confidence_score * 100) : null,
-        // Format tanggal (contoh: Oct 24, 2023)
-        date: new Date(doc.waktu_upload).toLocaleDateString('en-US', {
-          month: 'short',
-          day: 'numeric',
-          year: 'numeric',
-        }),
+        name: doc.nama_file_asli || '-',
+        type: ext.toUpperCase() || '-',
+        date: doc.waktu_upload
+          ? new Date(doc.waktu_upload).toLocaleDateString('en-GB')
+          : '-',
+
+        status:
+          doc.status_klasifikasi === 'confirmed'
+            ? 'Verified'
+            : 'Pending Review',
+
+        id_label_final: doc.id_label_final,
+        label_final: labelFinalMap[doc.id_label_final] || '-',
+
+        icon: iconName,
+        iconColorClass: iconColor,
       }
     })
-  } catch (error) {
-    console.error('Gagal mengambil data dokumen:', error)
+  } catch (err) {
+    console.error(err)
   }
 }
 
+onMounted(() => {
+  fetchUserProfile()
+  fetchDocuments()
+})
+
 // Tarik data saat pertama kali halaman dimuat
 onMounted(() => {
+  fetchUserProfile()
   fetchDocuments()
 })
 
@@ -97,8 +254,10 @@ const displayedDocuments = computed(() => {
   let docs = documents.value
   if (searchQuery.value) {
     const q = searchQuery.value.toLowerCase()
-    docs = docs.filter(
-      (d) => d.name.toLowerCase().includes(q) || d.category.toLowerCase().includes(q),
+    docs = docs.filter((d) =>
+    d.name?.toLowerCase().includes(q) ||
+    d.type?.toLowerCase().includes(q) ||
+    d.label_final?.toLowerCase().includes(q)
     )
   }
   return docs
@@ -142,7 +301,7 @@ const getConfidenceColor = (confidence: number | null) => {
     <Sidebar />
 
     <main class="flex-1 flex flex-col h-screen overflow-hidden bg-slate-50 dark:bg-slate-950">
-      <Header full-name="Repository" v-model="searchQuery" />
+      <Header :full-name="currentUser.full_name" v-model="searchQuery" />
 
       <div class="flex-1 overflow-y-auto p-6 lg:p-10">
         <div class="max-w-6xl mx-auto w-full">
@@ -154,7 +313,7 @@ const getConfidenceColor = (confidence: number | null) => {
                 My Academic Documents
               </h1>
               <p class="text-slate-500 dark:text-slate-400">
-                Manage and curate your semester submissions and certifications.
+                <!-- Manage and curate your semester submissions and certifications. -->
               </p>
             </div>
           </div>
@@ -177,173 +336,132 @@ const getConfidenceColor = (confidence: number | null) => {
             </button>
           </div>
 
-          <div class="flex flex-wrap items-center gap-4 mb-10">
-            <div class="relative">
-              <select
-                class="appearance-none bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl pl-4 pr-10 py-2.5 text-sm font-medium focus:ring-2 focus:ring-primary/20 outline-none cursor-pointer"
-              >
-                <option>Date Range: Last 30 Days</option>
-                <option>Last 6 Months</option>
-                <option>All Time</option>
-              </select>
-              <span
-                class="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 text-[20px]"
-                >expand_more</span
-              >
-            </div>
-
-            <div class="relative">
-              <select
-                class="appearance-none bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl pl-4 pr-10 py-2.5 text-sm font-medium focus:ring-2 focus:ring-primary/20 outline-none cursor-pointer"
-              >
-                <option>File Type: All Files</option>
-                <option>PDF Documents</option>
-                <option>Spreadsheets</option>
-                <option>Presentations</option>
-              </select>
-              <span
-                class="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 text-[20px]"
-                >filter_list</span
-              >
-            </div>
-
-            <button
-              class="text-blue-600 dark:text-blue-400 text-sm font-semibold hover:underline decoration-2 underline-offset-4 ml-2"
-            >
-              Reset Filters
-            </button>
-
-            <div class="ml-auto flex gap-2">
-              <button
-                @click="viewMode = 'grid'"
-                :class="[
-                  'p-2 rounded-lg transition-colors',
-                  viewMode === 'grid'
-                    ? 'bg-white dark:bg-slate-800 shadow-sm text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700'
-                    : 'text-slate-400 hover:bg-slate-200/50 dark:hover:bg-slate-800/50',
-                ]"
-              >
-                <span class="material-symbols-outlined">grid_view</span>
-              </button>
-              <button
-                @click="viewMode = 'list'"
-                :class="[
-                  'p-2 rounded-lg transition-colors',
-                  viewMode === 'list'
-                    ? 'bg-white dark:bg-slate-800 shadow-sm text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700'
-                    : 'text-slate-400 hover:bg-slate-200/50 dark:hover:bg-slate-800/50',
-                ]"
-              >
-                <span class="material-symbols-outlined">list</span>
-              </button>
-            </div>
-          </div>
-
+          
           <div
             class="bg-white dark:bg-slate-900 rounded-3xl overflow-hidden shadow-sm border border-slate-100 dark:border-slate-800"
           >
             <div class="overflow-x-auto">
-              <table class="w-full text-left border-collapse min-w-[800px]">
-                <thead>
-                  <tr
-                    class="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800"
-                  >
-                    <th
-                      class="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-widest"
-                    >
-                      Type
-                    </th>
-                    <th
-                      class="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-widest"
-                    >
-                      Name
-                    </th>
-                    <th
-                      class="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-widest"
-                    >
-                      AI Status
-                    </th>
-                    <th
-                      class="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-widest"
-                    >
-                      Confidence
-                    </th>
-                    <th
-                      class="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-widest"
-                    >
-                      Modified
-                    </th>
-                    <th
-                      class="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-widest text-right"
-                    >
-                      Actions
-                    </th>
+              <table class="w-full text-left text-sm">
+                <thead
+                  class="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400"
+                >
+                  <tr>
+                    <th class="px-6 py-4 font-medium">File</th>
+                    <th class="px-6 py-4 font-medium">Type</th>
+                    <th class="px-6 py-4 font-medium">Date</th>
+                    <th class="px-6 py-4 font-medium">Status</th>
+                    <th class="px-6 py-4 font-medium">Label</th>
+                    <th class="px-6 py-4 font-medium text-right">Action</th>
                   </tr>
                 </thead>
+
                 <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
                   <tr
-                    v-for="doc in displayedDocuments"
+                    v-for="doc in filteredDocuments"
                     :key="doc.id"
-                    class="hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors group"
+                    class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
                   >
-                    <td class="px-6 py-5">
-                      <span
-                        class="material-symbols-outlined p-2 rounded-lg"
-                        :class="getFileIcon(doc.type).color"
-                        style="font-variation-settings: 'FILL' 1"
-                      >
-                        {{ getFileIcon(doc.type).icon }}
-                      </span>
-                    </td>
+                    <!-- FILE -->
+                    <td class="px-6 py-4">
+                      <div class="flex items-center gap-3">
+                        <div :class="['p-2 rounded', doc.iconColorClass]">
+                          <span class="material-symbols-outlined text-[20px]">
+                            {{ doc.icon }}
+                          </span>
+                        </div>
 
-                    <td class="px-6 py-5">
-                      <div class="flex flex-col">
-                        <span class="font-semibold text-slate-900 dark:text-white">{{
-                          doc.name
-                        }}</span>
-                        <span class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{{
-                          doc.category
-                        }}</span>
+                        <div>
+                          <p class="font-medium text-slate-900 dark:text-white">
+                            {{ doc.name }}
+                          </p>
+                        </div>
                       </div>
                     </td>
 
-                    <td class="px-6 py-5">
-                      <span
-                        class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold"
-                        :class="getAiStatusStyle(doc.aiStatus)"
-                      >
-                        {{ doc.aiStatus }}
-                      </span>
+                    <!-- TYPE -->
+                    <td class="px-6 py-4 text-slate-600 dark:text-slate-400">
+                      {{ doc.type }}
                     </td>
 
-                    <td class="px-6 py-5">
-                      <div class="flex items-center gap-2">
-                        <div
-                          class="w-2 h-2 rounded-full"
-                          :class="getConfidenceColor(doc.confidence)"
-                        ></div>
-                        <span
-                          class="text-sm font-medium text-slate-700 dark:text-slate-300"
-                          :class="{
-                            'text-red-600 dark:text-red-400': doc.confidence && doc.confidence < 50,
-                          }"
-                        >
-                          {{ doc.confidence !== null ? doc.confidence + '%' : '--' }}
-                        </span>
-                      </div>
-                    </td>
-
-                    <td class="px-6 py-5 text-sm text-slate-500 dark:text-slate-400">
+                    <!-- DATE -->
+                    <td class="px-6 py-4 text-slate-600 dark:text-slate-400">
                       {{ doc.date }}
                     </td>
 
-                    <td class="px-6 py-5 text-right">
-                      <button
-                        class="opacity-0 group-hover:opacity-100 transition-opacity p-2 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400"
+                    <!-- STATUS -->
+                    <td class="px-6 py-4">
+                      <span
+                        v-if="doc.status === 'Verified'"
+                        class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-green-50 text-green-700 dark:bg-green-900/30 dark:text-green-400 border border-green-100 dark:border-green-800"
                       >
-                        <span class="material-symbols-outlined">more_vert</span>
-                      </button>
+                        Verified
+                      </span>
+
+                      <span
+                        v-else
+                        class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-yellow-50 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400 border border-yellow-100 dark:border-yellow-800"
+                      >
+                        Pending Review
+                      </span>
                     </td>
+
+                    <!-- LABEL -->
+                    <td class="px-6 py-4">
+                      <span
+                        class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                      >
+                        {{ doc.label_final }}
+                      </span>
+                    </td>
+
+                    <!-- ACTION -->
+                    <td class="px-6 py-4 text-right relative">
+                    <button
+                      @click="toggleDropdown(doc.id)"
+                      class="p-2 text-slate-400 hover:text-blue-600 transition relative"
+                    >
+                      <span class="material-symbols-outlined">more_vert</span>
+                    </button>
+
+                    <!-- DROPDOWN -->
+                    <div
+                      v-if="activeDropdown === doc.id"
+                      class="absolute right-4 mt-2 w-44 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-lg z-50"
+                    >
+                      <button
+                        @click="downloadDocument(doc.id, doc.name)"
+                        class="w-full text-left px-4 py-2 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      >
+                        Download
+                      </button>
+
+                      <button
+                        @click="openEditModal(doc)"
+                        class="w-full text-left px-4 py-2 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      >
+                        Edit
+                      </button>
+
+                      <button
+                        @click.stop="viewDocument(doc.id)"
+                        class="w-full text-left px-4 py-2 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      >
+                        Detail
+                      </button>
+                      
+                      <button
+                        @click="deleteDocument(doc.id)"
+                        class="w-full text-left px-4 py-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20"
+                      >
+                        Hapus
+                      </button>
+                    </div>
+                  </td>
+                    <div
+                      v-if="activeDropdown"
+                      class="fixed inset-0 z-40"
+                      @click="activeDropdown = null"
+                    ></div>
                   </tr>
                 </tbody>
               </table>
@@ -399,4 +517,37 @@ const getConfidenceColor = (confidence: number | null) => {
       </div>
     </main>
   </div>
+  <div v-if="showEditModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+  <div class="bg-white dark:bg-slate-900 p-6 rounded-xl w-[400px] space-y-4">
+
+    <h2 class="text-lg font-bold">Edit Metadata</h2>
+
+    <!-- NAME -->
+    <input
+      v-model="editForm.name"
+      class="w-full px-3 py-2 border rounded"
+      placeholder="Nama file"
+    />
+
+    <!-- LABEL -->
+    <select v-model="editForm.label_final" class="w-full px-3 py-2 border rounded">
+      <option :value="1">KHS</option>
+      <option :value="2">KRS</option>
+      <option :value="3">Sertifikat</option>
+      <option :value="4">Transkrip</option>
+    </select>
+
+    <!-- BUTTON -->
+    <div class="flex justify-end gap-2">
+      <button @click="showEditModal = false" class="px-3 py-2 border rounded">
+        Cancel
+      </button>
+
+      <button @click="updateDocument" class="px-3 py-2 bg-blue-600 text-white rounded">
+        Save
+      </button>
+    </div>
+
+  </div>
+</div>
 </template>
