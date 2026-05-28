@@ -54,8 +54,8 @@ const handleLogin = async () => {
     storage.setItem('access_token', response.data.access_token)
     storage.setItem('user_name', response.data.full_name || 'Admin User')
     storage.setItem('user_email', email.value.trim().toLowerCase())
-    
-    const targetPath = route.query.redirect as string || '/'
+
+    const targetPath = (route.query.redirect as string) || '/'
     router.push(targetPath)
     // Arahkan ke Dashboard
     // router.push('/')

@@ -70,17 +70,15 @@ const router = createRouter({
 })
 
 router.beforeEach((to, from, next) => {
-  const token = sessionStorage.getItem('access_token') || localStorage.getItem('access_token');
-  const isAuthenticated = !!token;
+  const token = sessionStorage.getItem('access_token') || localStorage.getItem('access_token')
+  const isAuthenticated = !!token
   if (to.name === 'login' && isAuthenticated) {
-    next({ name: 'dashboard' });
-  } 
-  else if (to.meta.isPublic === false && !isAuthenticated) {
-    next({ name: 'login', query: { redirect: to.fullPath } });
-  } 
-  else {
-    next();
+    next({ name: 'dashboard' })
+  } else if (to.meta.isPublic === false && !isAuthenticated) {
+    next({ name: 'login', query: { redirect: to.fullPath } })
+  } else {
+    next()
   }
-});
+})
 
 export default router

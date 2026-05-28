@@ -16,6 +16,8 @@ interface UploadedFile {
   type: string
   errorMsg?: string
   rawFile?: File // KUNCI: Simpan berkas fisik untuk re-upload
+  label?: string // ← TAMBAH
+  namaFileSistem?: string // ← TAMBAH
 }
 
 const currentUser = reactive({
@@ -496,6 +498,10 @@ const fetchQueuedFromServers = async () => {
       status: 'ready',
       progress: 100,
       type: doc.nama_file_asli.split('.').pop()?.toUpperCase() || 'PDF',
+      label: doc.hasil_klasifikasi || doc.status_klasifikasi || 'pending', namaFileSistem: doc.nama_file_sistem || null, // ← "Transkrip", "KRS", dll
+      // label:
+      //   doc.status_klasifikasi === 'classified' ? doc.hasil_klasifikasi : doc.status_klasifikasi,
+      // namaFileSistem: doc.nama_file_sistem || null,
     }))
 
     // 3. AMANKAN file lokal yang sedang UPLOAD atau ERROR agar tidak terhapus
@@ -1036,66 +1042,91 @@ const displayedDocuments = computed(() => {
                 </div>
 
                 <div class="flex flex-col min-w-0">
-                  <span class="text-sm font-semibold truncate text-slate-900 dark:text-white">{{
-                    file.name
-                  }}</span>
-                  <span
-                    v-if="file.status === 'error'"
-                    class="text-xs text-red-500 font-medium truncate"
-                    >{{ file.errorMsg }}</span
-                  >
-                  <span v-else class="text-xs text-slate-500"
-                    >{{ file.size }} •
-                    {{ file.status === 'ready' ? 'Ready' : 'Uploading...' }}</span
-                  >
-                </div>
-              </div>
+                  <span class="text-sm font-semibold truncate text-slate-900 dark:text-white"
+                    >{{ file.name }}
+                  </span>
+                  <div class="flex items-center gap-2 mt-0.5">
+                    <span
+                      v-if="file.label && file.status === 'ready'"
+                      class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full"
+                      :class="
+                        file.label === 'classified'
+                          ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
+                          : file.label === 'needs_review'
+                            ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400'
+                            : 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'
+                      "
+                    >
+                      <span class="material-symbols-outlined text-[10px]">auto_awesome</span>
+                      {{ file.label }}
+                    </span>
 
-              <div class="flex items-center gap-4">
-                <div
-                  v-if="file.status === 'uploading'"
-                  class="flex flex-col items-end gap-1 w-24 sm:w-32"
-                >
+                    <!-- Nama file sistem (hasil rename) -->
+                    <span
+                      v-if="file.namaFileSistem && file.status === 'ready'"
+                      class="text-[10px] text-slate-400 font-mono truncate"
+                    >
+                      → {{ file.namaFileSistem }}
+                    </span>
+
+                    <span
+                      v-if="file.status === 'error'"
+                      class="text-xs text-red-500 font-medium truncate"
+                      >{{ file.errorMsg }}</span
+                    >
+                    <span v-else class="text-xs text-slate-500"
+                      >{{ file.size }} •
+                      {{ file.status === 'ready' ? 'Ready' : 'Uploading...' }}</span
+                    >
+                  </div>
+                </div>
+
+                <div class="flex items-center gap-4">
                   <div
-                    class="w-full bg-slate-100 dark:bg-slate-700 h-1.5 rounded-full overflow-hidden"
+                    v-if="file.status === 'uploading'"
+                    class="flex flex-col items-end gap-1 w-24 sm:w-32"
                   >
                     <div
-                      class="bg-primary h-full transition-all duration-300 ease-out"
-                      :style="{ width: file.progress + '%' }"
-                    ></div>
+                      class="w-full bg-slate-100 dark:bg-slate-700 h-1.5 rounded-full overflow-hidden"
+                    >
+                      <div
+                        class="bg-primary h-full transition-all duration-300 ease-out"
+                        :style="{ width: file.progress + '%' }"
+                      ></div>
+                    </div>
+                    <span class="text-[10px] font-bold text-primary">{{ file.progress }}%</span>
                   </div>
-                  <span class="text-[10px] font-bold text-primary">{{ file.progress }}%</span>
-                </div>
 
-                <template v-else-if="file.status === 'error'">
-                  <button
-                    @click.stop="retryUpload(file)"
-                    class="p-1.5 text-primary hover:bg-primary/10 rounded-lg transition-colors"
-                    title="Coba unggah lagi"
-                  >
-                    <span class="material-symbols-outlined text-[20px]">refresh</span>
-                  </button>
-                  <button
-                    @click.stop="removeFromFileList(file.id)"
-                    class="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition-colors"
-                    title="Hapus dari antrean"
-                  >
-                    <span class="material-symbols-outlined text-[20px]">delete</span>
-                  </button>
-                </template>
+                  <template v-else-if="file.status === 'error'">
+                    <button
+                      @click.stop="retryUpload(file)"
+                      class="p-1.5 text-primary hover:bg-primary/10 rounded-lg transition-colors"
+                      title="Coba unggah lagi"
+                    >
+                      <span class="material-symbols-outlined text-[20px]">refresh</span>
+                    </button>
+                    <button
+                      @click.stop="removeFromFileList(file.id)"
+                      class="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+                      title="Hapus dari antrean"
+                    >
+                      <span class="material-symbols-outlined text-[20px]">delete</span>
+                    </button>
+                  </template>
 
-                <div v-else-if="file.status === 'ready'" class="flex items-center gap-3">
-                  <div
-                    class="w-7 h-7 rounded-full bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400 flex items-center justify-center"
-                  >
-                    <span class="material-symbols-outlined text-sm font-bold">check</span>
+                  <div v-else-if="file.status === 'ready'" class="flex items-center gap-3">
+                    <div
+                      class="w-7 h-7 rounded-full bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400 flex items-center justify-center"
+                    >
+                      <span class="material-symbols-outlined text-sm font-bold">check</span>
+                    </div>
+                    <button
+                      @click.stop="removeFromFileList(file.id)"
+                      class="text-slate-400 hover:text-red-500 transition-colors opacity-0 group-hover:opacity-100"
+                    >
+                      <span class="material-symbols-outlined text-[20px]">close</span>
+                    </button>
                   </div>
-                  <button
-                    @click.stop="removeFromFileList(file.id)"
-                    class="text-slate-400 hover:text-red-500 transition-colors opacity-0 group-hover:opacity-100"
-                  >
-                    <span class="material-symbols-outlined text-[20px]">close</span>
-                  </button>
                 </div>
               </div>
             </div>

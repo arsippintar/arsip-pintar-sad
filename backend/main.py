@@ -1,4 +1,5 @@
 # ----------------------------------------------------------------- BARU ----------------------------------------------------------------- 
+from http.client import responses
 import os
 import io
 import uuid
@@ -34,8 +35,25 @@ from models import (
 )
 
 from schemas import (
-    UserBase, UserLogin, UserRegister, UserOut, UserMeResponse, Token, TokenPayload, ForgotPasswordRequest, ResetPasswordRequest, 
+    UserBase, UserLogin, UserRegister, UserOut, UserMeResponse, Token, TokenPayload,KonfirmasiPayload, 
+    ForgotPasswordRequest, ResetPasswordRequest,
+    DokumenOut,  # ← tambahkan ini
 )
+
+#klasifikasi
+import io
+import uuid
+
+from fastapi import BackgroundTasks
+from database import SessionLocal
+from ml_model.classifier import classify_text
+
+from ml_model.pdf_extractor import (
+    extract_text_from_pdf_bytes
+)
+
+
+
 
 # Load Environment Variables
 load_dotenv()
@@ -481,6 +499,447 @@ async def reset_password(request: ResetPasswordRequest, db: Session = Depends(ge
     except jwt.JWTError:
         raise HTTPException(status_code=400, detail="Token kadaluarsa atau tidak valid")
 
+
+# ================== CONFIG ==================
+ALLOWED_EXTENSIONS = {"pdf", "jpg", "jpeg", "png"}
+MAX_FILE_SIZE = 5 * 1024 * 1024  # 5MB
+
+
+# ================== ENDPOINT ==================
+@app.post("/upload")
+async def upload_dokumen(
+    background_tasks: BackgroundTasks,
+    files: List[UploadFile] = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    hasil = []
+    total_size = 0
+    file_contents = []
+
+    # ================== STEP 1: BACA SEMUA FILE ==================
+    for f in files:
+        content = await f.read()
+        size = len(content)
+
+        file_contents.append((f, content, size))
+        total_size += size
+
+    # ================== STEP 2: CEK KUOTA ==================
+    if current_user.penyimpanan_terpakai_byte + total_size > current_user.kuota_penyimpanan_byte:
+        raise HTTPException(status_code=400, detail="Kuota tidak cukup")
+
+    # ================== STEP 3: PROSES PER FILE ==================
+    for file, content, size in file_contents:
+        minio_name = None  # untuk cleanup kalau gagal
+
+        try:
+            ext = file.filename.split(".")[-1].lower()
+
+            # 🔹 validasi ekstensi
+            if ext not in ALLOWED_EXTENSIONS:
+                hasil.append({
+                    "file": file.filename,
+                    "status": "failed",
+                    "error": "Format tidak didukung"
+                })
+                continue
+
+            # 🔹 validasi ukuran
+            if size > MAX_FILE_SIZE:
+                hasil.append({
+                    "file": file.filename,
+                    "status": "failed",
+                    "error": "Ukuran melebihi 5MB"
+                })
+                continue
+
+            file_id = uuid.uuid4()
+            minio_name = f"{file_id}.{ext}"
+
+            # ================== UPLOAD KE MINIO ==================
+            minio_client.put_object(
+                BUCKET_NAME,
+                minio_name,
+                io.BytesIO(content),
+                size,
+                content_type=file.content_type
+            )
+
+            # ================== SIMPAN DATABASE ==================
+            dokumen = Dokumen(
+                id=file_id,
+                id_user=current_user.id,
+                nama_file_asli=file.filename,
+                nama_file_sistem=minio_name,
+                path_minio=minio_name,
+                tipe_file=file.content_type,
+                ukuran_byte=size,
+                status="uploaded"
+            )
+
+            db.add(dokumen)
+
+            # update kuota user
+            current_user.penyimpanan_terpakai_byte += size
+
+            db.commit()
+            db.refresh(dokumen)
+            background_tasks.add_task(
+                proses_klasifikasi_dokumen,
+                str(dokumen.id)
+            )
+
+            hasil.append({
+                "file": file.filename,
+                "status": "success",
+                "id": str(file_id)
+            })
+
+        except Exception as e:
+            db.rollback()
+
+            # 🔥 cleanup MinIO kalau DB gagal
+            if minio_name:
+                try:
+                    minio_client.remove_object(BUCKET_NAME, minio_name)
+                except:
+                    pass
+
+            print("ERROR UPLOAD:", str(e))
+
+            hasil.append({
+                "file": file.filename,
+                "status": "failed",
+                "error": str(e)
+            })
+
+    return {
+        "message": "Upload selesai",
+        "total": len(hasil),
+        "data": hasil
+    }
+
+def proses_klasifikasi_dokumen(dokumen_id: str):
+
+    db = SessionLocal()
+
+    try:
+
+        dokumen = db.query(Dokumen).filter(
+            Dokumen.id == dokumen_id
+        ).first()
+
+        if not dokumen:
+            return
+
+        # ================= DOWNLOAD PDF DARI MINIO =================
+        response = minio_client.get_object(
+            BUCKET_NAME,
+            dokumen.path_minio
+        )
+
+        pdf_bytes = response.read()
+
+        response.close()
+        response.release_conn()
+
+        # ================= PDF -> TEXT =================
+        teks_hasil = extract_text_from_pdf_bytes(pdf_bytes)
+
+        if not teks_hasil:
+
+            dokumen.status_klasifikasi = "failed"
+
+            db.commit()
+
+            return
+
+        # ================= KLASIFIKASI =================
+        hasil = classify_text(teks_hasil)
+
+        # ================= CARI LABEL =================
+        label_db = db.query(Label).filter(
+            Label.nama_label == hasil["label"]
+        ).first()
+
+        # ================== RENAME OTOMATIS ==================
+        ext = dokumen.nama_file_asli.split(".")[-1].lower()
+        tanggal = dokumen.waktu_upload.strftime("%Y%m%d")
+        id_pendek = str(dokumen.id)[:8].upper()
+        label_bersih = hasil["label"].replace(" ", "_").upper()
+        nama_baru = f"{label_bersih}_{id_pendek}_{tanggal}.{ext}"
+        dokumen.nama_file_sistem = nama_baru
+        # ================= SIMPAN METADATA OCR AI =================
+        existing_meta = db.query(MetadataOCRAI).filter(
+            MetadataOCRAI.id_dokumen == dokumen.id
+        ).first()
+
+        if existing_meta:
+            # Update yang sudah ada
+            existing_meta.id_label_prediksi = label_db.id_label if label_db else None
+            existing_meta.teks_ocr_raw = teks_hasil[:10000]
+            existing_meta.hasil_akurasi = hasil["confidence"]
+        else:
+            # Buat baru
+            metadata_ai = MetadataOCRAI(
+                id_dokumen=dokumen.id,
+                id_label_prediksi=(label_db.id_label if label_db else None),
+                teks_ocr_raw=teks_hasil[:10000],
+                hasil_akurasi=hasil["confidence"],
+                is_manually_labeled=False
+            )
+            db.add(metadata_ai)
+
+        dokumen.nama_file_sistem = nama_baru
+        dokumen.status_klasifikasi = hasil["status"]
+        db.commit()
+
+        print(
+            f"[KLASIFIKASI] "
+            f"{dokumen.nama_file_asli} "
+            f"-> {hasil['label']}"
+        )
+
+    except Exception as e:
+
+        db.rollback()
+
+        print("ERROR KLASIFIKASI:", str(e))
+
+    finally:
+
+        db.close()
+
+
+# main.py — tambahkan endpoint ini
+# @app.get("/dokumen/", response_model=List[DokumenOut])
+# async def get_daftar_dokumen(
+#     skip: int = 0,
+#     limit: int = 10,
+#     db: Session = Depends(get_db),
+#     current_user: User = Depends(get_current_user)
+# ):
+#     dokumen_list = (
+#         db.query(Dokumen)
+#         .filter(
+#             Dokumen.id_user == current_user.id,
+#             Dokumen.is_deleted == False
+#         )
+#         .order_by(Dokumen.waktu_upload.desc())
+#         .offset(skip)
+#         .limit(limit)
+#         .all()
+#     )
+#     return dokumen_list
+
+# @app.get("/dokumen/", response_model=List[DokumenOut])
+# async def get_daftar_dokumen(
+#     skip: int = 0,
+#     limit: int = 100,
+#     status: Optional[str] = None,
+#     db: Session = Depends(get_db),
+#     current_user: User = Depends(get_current_user)
+# ):
+#     query = db.query(Dokumen).filter(
+#         Dokumen.id_user == current_user.id,
+#         Dokumen.is_deleted == False
+#     )
+#     if status == "pending":
+#         # Ambil yang belum dikonfirmasi
+#         query = query.filter(
+#             Dokumen.status_klasifikasi.notin_(["confirmed", "terkonfirmasi"])
+#         )
+#     return query.order_by(Dokumen.waktu_upload.desc()).offset(skip).limit(limit).all()
+
+# main.py — hapus response_model, return manual
+@app.get("/dokumen/")  # ← hapus response_model
+async def get_daftar_dokumen(
+    skip: int = 0,
+    limit: int = 100,
+    status: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    query = (
+        db.query(Dokumen)
+        .options(
+            joinedload(Dokumen.metadata_ai).joinedload(MetadataOCRAI.label_prediksi),
+            joinedload(Dokumen.label_final)
+        )
+        .filter(
+            Dokumen.id_user == current_user.id,
+            Dokumen.is_deleted == False
+        )
+    )
+    if status == "pending":
+        query = query.filter(
+            Dokumen.status_klasifikasi.notin_(["confirmed", "terkonfirmasi"])
+        )
+
+    dokumen_list = query.order_by(
+        Dokumen.waktu_upload.desc()
+    ).offset(skip).limit(limit).all()
+
+    # ← Return manual dengan semua field yang dibutuhkan frontend
+    return [
+        {
+            "id": str(d.id),
+            "nama_file_asli": d.nama_file_asli,
+            "nama_file_sistem": d.nama_file_sistem,   # nama rename
+            "status": d.status,
+            "ukuran_byte": d.ukuran_byte,
+            "waktu_upload": d.waktu_upload,
+            "id_label_final": d.id_label_final,
+            "status_klasifikasi": d.status_klasifikasi,
+            # ← dari relasi metadata_ai
+            "hasil_klasifikasi": (
+                d.metadata_ai.label_prediksi.nama_label
+                if d.metadata_ai and d.metadata_ai.label_prediksi
+                else None
+            ),
+            "confidence": (
+                d.metadata_ai.hasil_akurasi
+                if d.metadata_ai else None
+            ),
+        }
+        for d in dokumen_list
+    ]
+
+# main.py — tambahkan endpoint ini
+@app.get("/dashboard/stats")
+async def get_dashboard_stats(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    total_dokumen = (
+        db.query(func.count(Dokumen.id))
+        .filter(
+            Dokumen.id_user == current_user.id,
+            Dokumen.is_deleted == False
+        )
+        .scalar()
+    )
+
+    terklasifikasi = (
+        db.query(func.count(Dokumen.id))
+        .filter(
+            Dokumen.id_user == current_user.id,
+            Dokumen.is_deleted == False,
+            Dokumen.status_klasifikasi == "classified"
+        )
+        .scalar()
+    )
+
+    perlu_tinjauan = (
+        db.query(func.count(Dokumen.id))
+        .filter(
+            Dokumen.id_user == current_user.id,
+            Dokumen.is_deleted == False,
+            Dokumen.status_klasifikasi == "needs_review"
+        )
+        .scalar()
+    )
+
+    return {
+        "total_dokumen": total_dokumen,
+        "terklasifikasi": terklasifikasi,
+        "perlu_tinjauan": perlu_tinjauan,
+        "penyimpanan_terpakai_byte": current_user.penyimpanan_terpakai_byte,
+        "kuota_penyimpanan_byte": current_user.kuota_penyimpanan_byte,
+    }
+
+
+# main.py — tambahkan semua ini
+
+# ================== GET DOKUMEN DENGAN FILTER STATUS ==================
+
+
+# ================== GET DETAIL DOKUMEN ==================
+@app.get("/dokumen/{id_dokumen}")
+async def get_detail_dokumen(
+    id_dokumen: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    dokumen = (
+        db.query(Dokumen)
+        .options(
+            joinedload(Dokumen.metadata_ai).joinedload(MetadataOCRAI.label_prediksi),
+            joinedload(Dokumen.label_final),
+            joinedload(Dokumen.tags)  
+        )
+        .filter(
+            Dokumen.id == id_dokumen,
+            Dokumen.id_user == current_user.id,
+            Dokumen.is_deleted == False
+        )
+        .first()
+    )
+    if not dokumen:
+        raise HTTPException(status_code=404, detail="Dokumen tidak ditemukan")
+
+    meta = dokumen.metadata_ai
+
+    return {
+        "id": str(dokumen.id),
+        "nama_file_asli": dokumen.nama_file_asli,
+        "nama_file_sistem": dokumen.nama_file_sistem,
+        "status_klasifikasi": dokumen.status_klasifikasi,
+        "ukuran_byte": dokumen.ukuran_byte,
+        "waktu_upload": dokumen.waktu_upload,
+        # Field yang dibutuhkan frontend sidebar
+        "kategori": dokumen.label_final.nama_label if dokumen.label_final else (
+                    meta.label_prediksi.nama_label if meta and meta.label_prediksi else "-"
+                    ),
+        "confidence_score": meta.hasil_akurasi if meta else None,
+        "confidence": meta.hasil_akurasi if meta else None,        # untuk kompatibilitas
+        "hasil_klasifikasi": (meta.label_prediksi.nama_label if meta and meta.label_prediksi else None),
+        "teks_ocr": meta.teks_ocr_raw[:500] if meta and meta.teks_ocr_raw else "",
+        "tags": [t.nama_tag for t in dokumen.tags],
+        # Untuk DokumenOut compatibility
+        "id_label_final": dokumen.id_label_final,
+    }
+
+
+# ================== KONFIRMASI DOKUMEN ==================
+@app.put("/dokumen/{id_dokumen}/konfirmasi")
+async def konfirmasi_dokumen(
+    id_dokumen: uuid.UUID,
+    payload: KonfirmasiPayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    dokumen = db.query(Dokumen).filter(
+        Dokumen.id == id_dokumen,
+        Dokumen.id_user == current_user.id
+    ).first()
+
+    if not dokumen:
+        raise HTTPException(status_code=404, detail="Dokumen tidak ditemukan")
+
+    # Update nama file jika diedit user
+    if payload.nama_file_asli:
+        dokumen.nama_file_asli = payload.nama_file_asli
+
+    # Update status jadi confirmed
+    dokumen.status_klasifikasi = "confirmed"
+
+    # Simpan tags
+    for nama_tag in payload.tags:
+        tag = db.query(Tag).filter(
+            Tag.nama_tag == nama_tag,
+            Tag.id_user == current_user.id
+        ).first()
+        if not tag:
+            tag = Tag(nama_tag=nama_tag, id_user=current_user.id)
+            db.add(tag)
+            db.flush()
+        if tag not in dokumen.tags:
+            dokumen.tags.append(tag)
+
+    db.commit()
+    return {"message": "Dokumen berhasil dikonfirmasi", "id": str(dokumen.id)}
 # ----------------------------------------------------------------- LAMA ----------------------------------------------------------------- 
 # from fastapi import FastAPI, UploadFile, File, HTTPException, Depends, status
 # from sqlalchemy import create_engine, text
