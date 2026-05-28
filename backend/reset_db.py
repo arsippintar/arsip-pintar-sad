@@ -1,10 +1,23 @@
+from sqlalchemy import text
 from database import engine, Base
-import models  # Wajib di-import agar SQLAlchemy membaca struktur baru
+import models  # wajib agar semua model terbaca SQLAlchemy
 
-print("Membongkar seluruh tabel lama...")
-Base.metadata.drop_all(bind=engine)
 
-print("Merakit ulang tabel dengan struktur baru...")
-Base.metadata.create_all(bind=engine)
+def reset_database():
+    print("Menghapus seluruh schema public...")
+    
+    with engine.begin() as conn:
+        conn.execute(text("DROP SCHEMA public CASCADE"))
+        conn.execute(text("CREATE SCHEMA public"))
+        conn.execute(text("GRANT ALL ON SCHEMA public TO public"))
 
-print("SUKSES: Database berhasil di-reset ke versi terbaru!")
+    print("Semua tabel lama berhasil dihapus.")
+
+    print("Merakit ulang tabel dari models.py...")
+    Base.metadata.create_all(bind=engine)
+
+    print("SUKSES: Database berhasil di-reset ke struktur terbaru!")
+
+
+if __name__ == "__main__":
+    reset_database()

@@ -620,97 +620,259 @@ async def upload_dokumen(
         "data": hasil
     }
 
-def proses_klasifikasi_dokumen(dokumen_id: str):
+# def proses_klasifikasi_dokumen(dokumen_id: str):
 
+#     db = SessionLocal()
+
+#     try:
+
+#         dokumen = db.query(Dokumen).filter(
+#             Dokumen.id == dokumen_id
+#         ).first()
+
+#         if not dokumen:
+#             return
+
+#         # ================= DOWNLOAD PDF DARI MINIO =================
+#         response = minio_client.get_object(
+#             BUCKET_NAME,
+#             dokumen.path_minio
+#         )
+
+#         pdf_bytes = response.read()
+
+#         response.close()
+#         response.release_conn()
+
+#         # ================= PDF -> TEXT =================
+#         teks_hasil = extract_text_from_pdf_bytes(pdf_bytes)
+
+#         if not teks_hasil:
+
+#             dokumen.status_klasifikasi = "failed"
+
+#             db.commit()
+
+#             return
+
+#         # ================= KLASIFIKASI =================
+#         hasil = classify_text(teks_hasil)
+
+#         # ================= CARI LABEL =================
+#         label_name = hasil["label"].strip().upper()
+
+#         label_db = db.query(Label).filter(
+#             func.upper(Label.nama_label) == label_name
+#         ).first()
+
+#         if not label_db:
+#             label_db = Label(nama_label=label_name)
+#             db.add(label_db)
+#             db.flush()
+
+#         # ================== RENAME OTOMATIS ==================
+#         ext = dokumen.nama_file_asli.split(".")[-1].lower()
+#         tanggal = dokumen.waktu_upload.strftime("%Y%m%d")
+#         id_pendek = str(dokumen.id)[:8].upper()
+#         label_bersih = hasil["label"].replace(" ", "_").upper()
+#         nama_baru = f"{label_bersih}_{id_pendek}_{tanggal}.{ext}"
+#         dokumen.nama_file_sistem = nama_baru
+#         # ================= SIMPAN METADATA OCR AI =================
+#         existing_meta = db.query(MetadataOCRAI).filter(
+#             MetadataOCRAI.id_dokumen == dokumen.id
+#         ).first()
+
+#         if existing_meta:
+#             # Update yang sudah ada
+#             existing_meta.id_label_prediksi = label_db.id_label if label_db else None
+#             existing_meta.teks_ocr_raw = teks_hasil[:10000]
+#             existing_meta.hasil_akurasi = hasil["confidence"]
+#         else:
+#             # Buat baru
+#             metadata_ai = MetadataOCRAI(
+#                 id_dokumen=dokumen.id,
+#                 id_label_prediksi=(label_db.id_label if label_db else None),
+#                 teks_ocr_raw=teks_hasil[:10000],
+#                 hasil_akurasi=hasil["confidence"],
+#                 is_manually_labeled=False
+#             )
+#             db.add(metadata_ai)
+
+#         dokumen.nama_file_sistem = nama_baru
+#         dokumen.status_klasifikasi = hasil["status"]
+#         db.commit()
+
+#         print(
+#             f"[KLASIFIKASI] "
+#             f"{dokumen.nama_file_asli} "
+#             f"-> {hasil['label']}"
+#         )
+
+#     except Exception as e:
+
+#         db.rollback()
+
+#         print("ERROR KLASIFIKASI:", str(e))
+
+#     finally:
+
+#         db.close()
+
+def proses_klasifikasi_dokumen(dokumen_id: str):
     db = SessionLocal()
 
     try:
-
         dokumen = db.query(Dokumen).filter(
             Dokumen.id == dokumen_id
         ).first()
 
         if not dokumen:
+            print(f"[KLASIFIKASI] Dokumen tidak ditemukan: {dokumen_id}")
             return
 
         # ================= DOWNLOAD PDF DARI MINIO =================
-        response = minio_client.get_object(
-            BUCKET_NAME,
-            dokumen.path_minio
-        )
+        response = None
 
-        pdf_bytes = response.read()
-
-        response.close()
-        response.release_conn()
+        try:
+            response = minio_client.get_object(
+                BUCKET_NAME,
+                dokumen.path_minio
+            )
+            pdf_bytes = response.read()
+        finally:
+            if response:
+                response.close()
+                response.release_conn()
 
         # ================= PDF -> TEXT =================
         teks_hasil = extract_text_from_pdf_bytes(pdf_bytes)
 
-        if not teks_hasil:
-
+        if not teks_hasil or not teks_hasil.strip():
             dokumen.status_klasifikasi = "failed"
-
             db.commit()
 
+            print(
+                f"[KLASIFIKASI] GAGAL: teks kosong untuk "
+                f"{dokumen.nama_file_asli}"
+            )
             return
+
+        teks_hasil = teks_hasil.strip()
 
         # ================= KLASIFIKASI =================
         hasil = classify_text(teks_hasil)
 
-        # ================= CARI LABEL =================
+        print("HASIL CLASSIFY:", hasil)
+
+        if not hasil:
+            raise ValueError("classify_text mengembalikan hasil kosong")
+
+        raw_label = hasil.get("label")
+        confidence = hasil.get("confidence", 0)
+        status_hasil = hasil.get("status", "classified")
+
+        if not raw_label:
+            raise ValueError(f"Label hasil klasifikasi kosong. Hasil: {hasil}")
+
+        # ================= NORMALISASI LABEL =================
+        label_name = raw_label.strip().upper()
+
+        # Mapping supaya output model tetap cocok dengan tabel labels
+        label_mapping = {
+            "TRANSKRIP NILAI": "TRANSKRIP",
+            "TRANSKRIP SEMENTARA": "TRANSKRIP",
+            "TRANSKRIP": "TRANSKRIP",
+
+            "KRS": "KRS",
+            "KARTU RENCANA STUDI": "KRS",
+
+            "KHS": "KHS",
+            "KARTU HASIL STUDI": "KHS",
+
+            "SERTIFIKAT": "SERTIFIKAT",
+            "CERTIFICATE": "SERTIFIKAT",
+        }
+
+        label_name = label_mapping.get(label_name, label_name)
+
+        print("RAW LABEL:", repr(raw_label))
+        print("NORMALIZED LABEL:", repr(label_name))
+
+        # ================= CARI / BUAT LABEL =================
         label_db = db.query(Label).filter(
-            Label.nama_label == hasil["label"]
+            func.upper(Label.nama_label) == label_name
         ).first()
 
-        # ================== RENAME OTOMATIS ==================
+        if not label_db:
+            label_db = Label(nama_label=label_name)
+            db.add(label_db)
+            db.flush()
+
+            print(f"[KLASIFIKASI] Label baru dibuat: {label_name}")
+
+        if not label_db or not label_db.id_label:
+            raise ValueError(f"Label gagal dibuat/ditemukan: {label_name}")
+
+        # ================= RENAME OTOMATIS =================
         ext = dokumen.nama_file_asli.split(".")[-1].lower()
         tanggal = dokumen.waktu_upload.strftime("%Y%m%d")
         id_pendek = str(dokumen.id)[:8].upper()
-        label_bersih = hasil["label"].replace(" ", "_").upper()
+        label_bersih = label_name.replace(" ", "_")
+
         nama_baru = f"{label_bersih}_{id_pendek}_{tanggal}.{ext}"
+
+        # Ini hanya mengubah nama sistem di database.
+        # File fisik di MinIO tetap memakai path_minio lama.
         dokumen.nama_file_sistem = nama_baru
+
         # ================= SIMPAN METADATA OCR AI =================
         existing_meta = db.query(MetadataOCRAI).filter(
             MetadataOCRAI.id_dokumen == dokumen.id
         ).first()
 
         if existing_meta:
-            # Update yang sudah ada
-            existing_meta.id_label_prediksi = label_db.id_label if label_db else None
+            existing_meta.id_label_prediksi = label_db.id_label
             existing_meta.teks_ocr_raw = teks_hasil[:10000]
-            existing_meta.hasil_akurasi = hasil["confidence"]
+            existing_meta.hasil_akurasi = float(confidence)
+            existing_meta.is_manually_labeled = False
         else:
-            # Buat baru
             metadata_ai = MetadataOCRAI(
                 id_dokumen=dokumen.id,
-                id_label_prediksi=(label_db.id_label if label_db else None),
+                id_label_prediksi=label_db.id_label,
                 teks_ocr_raw=teks_hasil[:10000],
-                hasil_akurasi=hasil["confidence"],
+                hasil_akurasi=float(confidence),
                 is_manually_labeled=False
             )
             db.add(metadata_ai)
 
-        dokumen.nama_file_sistem = nama_baru
-        dokumen.status_klasifikasi = hasil["status"]
+        dokumen.status_klasifikasi = status_hasil
+
         db.commit()
 
         print(
-            f"[KLASIFIKASI] "
-            f"{dokumen.nama_file_asli} "
-            f"-> {hasil['label']}"
+            f"[KLASIFIKASI] SUKSES: "
+            f"{dokumen.nama_file_asli} -> {label_name} "
+            f"(id_label={label_db.id_label}, confidence={confidence})"
         )
 
     except Exception as e:
-
         db.rollback()
+
+        try:
+            dokumen = db.query(Dokumen).filter(
+                Dokumen.id == dokumen_id
+            ).first()
+
+            if dokumen:
+                dokumen.status_klasifikasi = "failed"
+                db.commit()
+        except Exception:
+            db.rollback()
 
         print("ERROR KLASIFIKASI:", str(e))
 
     finally:
-
         db.close()
-
 @app.get("/dashboard/recent-documents")
 async def get_recent_documents(
     limit: int = 5,
