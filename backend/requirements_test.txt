@@ -1,0 +1,26 @@
+# Backend Unit Testing Dependencies
+# Install with: pip install -r requirements_test.txt
+
+# Core testing framework
+pytest>=7.4.0
+pytest-cov>=4.1.0
+pytest-asyncio>=0.21.0
+
+# HTTP testing
+httpx>=0.24.0
+requests>=2.31.0
+
+# Code quality
+black>=23.0.0
+flake8>=6.0.0
+mypy>=1.4.0
+
+# Type checking
+types-requests>=2.31.0
+types-python-dateutil>=2.8.19
+
+# Coverage reporting
+coverage>=7.3.0
+
+# Development utilities
+faker>=19.0.0

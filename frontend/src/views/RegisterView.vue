@@ -383,7 +383,7 @@ const handleRegister = async () => {
               {{ isLoading ? 'Creating Account...' : 'Create Account' }}
             </button>
           </form>
-          <!-- ✅ form ditutup di sini, SATU kali -->
+
 
           <!-- Login Link -->
           <div class="text-center pt-4">
