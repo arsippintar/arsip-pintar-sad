@@ -170,7 +170,6 @@ const updateDocument = async () => {
       id_label_final: editForm.value.label_final,
     })
 
-    // 🔥 NOTIF SUKSES
     alert(res.data?.message || 'Dokumen berhasil diperbarui')
 
     await fetchDocuments()
@@ -179,7 +178,6 @@ const updateDocument = async () => {
   } catch (err: any) {
     console.error(err)
 
-    // ❌ NOTIF ERROR
     alert(err?.response?.data?.detail || 'Gagal update dokumen')
   }
 }

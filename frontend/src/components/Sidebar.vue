@@ -24,8 +24,10 @@ const {
 
 const displayName = computed(() => {
   if (!user.value) return 'User'
-  const namePart = user.value.email.split('@')[0]
-  return namePart.charAt(0).toUpperCase() + namePart.slice(1)
+  const fn = user.value.full_name?.trim()
+  if (fn) return fn
+  const part = user.value.email.split('@')[0]
+  return part.charAt(0).toUpperCase() + part.slice(1)
 })
 
 const avatarUrl = computed(() => {
@@ -35,35 +37,6 @@ const avatarUrl = computed(() => {
 })
 
 const isActive = (path: string) => route.path === path
-
-// // 1. STATE PROFIL
-// const currentUser = ref({
-//   full_name: localStorage.getItem('user_name') || 'Memuat...',
-//   email: localStorage.getItem('user_email') || 'Memuat...',
-//   role: 'user',
-// })
-
-// const fetchUserProfile = async () => {
-//   try {
-//     const response = await api.get('/users/me')
-//     currentUser.value = response.data
-//     localStorage.setItem('user_name', response.data.full_name)
-//     localStorage.setItem('user_email', response.data.email)
-//   } catch (error) {
-//     console.error('Gagal mengambil data profil:', error)
-//   }
-// }
-
-// onMounted(() => {
-//   fetchUserProfile()
-// })
-
-// const avatarUrl = computed(() => {
-//   const encodedName = encodeURIComponent(currentUser.value.full_name)
-//   return `https://ui-avatars.com/api/?name=${encodedName}&background=1152d4&color=fff`
-// })
-
-// const isActive = (path: string) => route.path === path
 
 // ==========================================
 // 2. LOGIKA LOGOUT MODAL
@@ -238,25 +211,6 @@ const confirmLogout = async () => {
       </RouterLink>
 
       <div class="my-2 border-t border-slate-800"></div>
-
-      <!-- <RouterLink
-        to="/settings"
-        :class="[
-          'flex items-center gap-3 px-4 py-3 rounded-lg transition-colors relative group',
-          isActive('/settings')
-            ? 'bg-primary text-white shadow-md shadow-primary/20'
-            : 'text-slate-300 hover:bg-slate-800 hover:text-white',
-        ]"
-      >
-        <span class="material-symbols-outlined shrink-0">settings</span>
-        <span v-if="!isCollapsed" class="text-sm font-medium whitespace-nowrap">Settings</span>
-        <div
-          v-if="isCollapsed"
-          class="absolute left-14 bg-slate-800 text-white text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 pointer-events-none whitespace-nowrap z-50"
-        >
-          Settings
-        </div>
-      </RouterLink> -->
     </nav>
 
     <div class="p-4 border-t border-slate-800">
@@ -275,7 +229,7 @@ const confirmLogout = async () => {
         <div v-if="!isCollapsed" class="flex flex-col min-w-0">
           <p v-if="isLoading" class="text-sm text-slate-500 animate-pulse">Memuat...</p>
           <template v-else-if="user">
-            <p class="text-sm font-semibold text-white truncate">{{ displayName }}</p>
+            <p class="text-sm font-semibold text-white truncate">{{ user.full_name }}</p>
             <p class="text-xs text-slate-500 truncate">{{ user.email }}</p>
           </template>
           <p v-else-if="isError" class="text-xs text-red-500">Error Load</p>

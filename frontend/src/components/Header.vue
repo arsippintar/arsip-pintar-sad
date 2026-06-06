@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const props = defineProps<{
+const { fullName } = defineProps<{
   fullName: string
 }>()
 
@@ -14,7 +14,7 @@ const searchQuery = defineModel<string>({
   >
     <div>
       <h2 class="text-slate-900 dark:text-white text-xl font-bold">
-        Welcome back, {{ props.fullName }}.
+        Welcome back, {{fullName}}.
       </h2>
 
       <p class="text-slate-500 dark:text-slate-400 text-sm mt-1">

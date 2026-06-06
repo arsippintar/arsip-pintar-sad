@@ -4,7 +4,6 @@ import RegisterView from '@/views/RegisterView.vue'
 import DashboardView from '@/views/DashboardView.vue'
 import ForgotPasswordView from '@/views/ForgotPasswordView.vue'
 import ResetPasswordView from '@/views/ResetPasswordView.vue'
-import UserManagementView from '@/views/UserManagementView.vue'
 import ClassifyView from '@/views/ClassifyView.vue'
 import DocumentRepositoryView from '@/views/DocumentRepositoryView.vue'
 import NotFoundView from '@/views/NotFoundView.vue'
@@ -42,12 +41,6 @@ const router = createRouter({
       component: DashboardView,
       meta: { isPublic: false },
     },
-    // {
-    //   path: '/users',
-    //   name: 'user-management',
-    //   component: UserManagementView,
-    //   meta: { isPublic: false },
-    // },
     {
       path: '/classify',
       name: 'classify',
