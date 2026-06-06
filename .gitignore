@@ -21,3 +21,8 @@ env/
 *.onnx
 *.onnx.data
 *.safetensors
+
+# Test artifacts
+backend/.coverage
+backend/htmlcov/
+backend/venv_test/
