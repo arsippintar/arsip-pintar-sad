@@ -1,6 +1,6 @@
 from sqlalchemy import text
 from database import engine, Base
-import models  # wajib agar semua model terbaca SQLAlchemy
+import models
 
 
 def reset_database():
