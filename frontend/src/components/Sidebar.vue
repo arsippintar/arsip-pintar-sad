@@ -6,7 +6,7 @@ import api from '../api'
 import { APP_CONFIG } from '../config/app'
 
 const route = useRoute()
-const router = useRouter() // Tambahkan router untuk redirect ke /login
+const router = useRouter()
 const isCollapsed = ref(false)
 
 const {
@@ -146,27 +146,6 @@ const confirmLogout = async () => {
           Dashboard
         </div>
       </RouterLink>
-
-      <!-- <RouterLink
-        to="/users"
-        :class="[
-          'flex items-center gap-3 px-4 py-3 rounded-lg transition-colors relative group',
-          isActive('/users')
-            ? 'bg-primary text-white shadow-md shadow-primary/20'
-            : 'text-slate-300 hover:bg-slate-800 hover:text-white',
-        ]"
-      >
-        <span class="material-symbols-outlined shrink-0">group</span>
-        <span v-if="!isCollapsed" class="text-sm font-medium whitespace-nowrap"
-          >User Management</span
-        >
-        <div
-          v-if="isCollapsed"
-          class="absolute left-14 bg-slate-800 text-white text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 pointer-events-none whitespace-nowrap z-50"
-        >
-          User Management
-        </div>
-      </RouterLink> -->
 
       <RouterLink
         to="/classify"
