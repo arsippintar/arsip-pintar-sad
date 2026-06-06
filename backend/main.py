@@ -81,12 +81,6 @@ if not minio_client.bucket_exists(BUCKET_NAME):
     minio_client.make_bucket(BUCKET_NAME)
     print(f"Bucket '{BUCKET_NAME}' berhasil dibuat.")
 
-try:
-    svm_model = joblib.load("./ml_model/model_arsip_svm.pkl")
-    print("Model SVM berhasil dimuat!")
-except Exception as e:
-    svm_model = None
-    print(f"Peringatan: Model SVM gagal dimuat. Error: {e}")
 
 models.Base.metadata.create_all(bind=engine)
 
@@ -1123,6 +1117,11 @@ async def delete_dokumen(
         )
     except Exception as e:
         print("MinIO delete error:", e)
+
+    current_user.penyimpanan_terpakai_byte -= dokumen.ukuran_byte
+
+    if current_user.penyimpanan_terpakai_byte < 0:
+        current_user.penyimpanan_terpakai_byte = 0
 
     # =========================
     # HAPUS DB
